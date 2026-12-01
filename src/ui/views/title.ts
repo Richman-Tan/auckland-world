@@ -13,6 +13,11 @@ import { LOADING_FACT, titleHtml } from './titleHtml';
  * along things are. Buttons work from the moment this runs: flying before the map is ready goes to
  * the loading view.
  */
+/** Which way an arrow key moves through the title's menu, or null for any other key. */
+export function menuMove(key: string): 'up' | 'down' | 'left' | 'right' | null {
+  return key === 'ArrowUp' ? 'up' : key === 'ArrowDown' ? 'down' : key === 'ArrowLeft' ? 'left' : key === 'ArrowRight' ? 'right' : null;
+}
+
 export function createTitleView(content: SiteContent, dispatch: (e: AppEvent) => void, root?: HTMLElement) {
   const made = () => {
     const t = document.createElement('template');
@@ -25,6 +30,43 @@ export function createTitleView(content: SiteContent, dispatch: (e: AppEvent) =>
   const card = q('.aw-title__card');
   const fly = q<HTMLButtonElement>('.aw-title__fly');
   fly.addEventListener('click', () => dispatch({ type: 'FLY' }));
+
+  // The menu: one item is chosen (it has the cursor), and that follows the pointer and the focus.
+  // The arrow keys move the focus through the menu and on into the row of stops, as on a game's
+  // title screen; Enter on whatever has the focus is the browser's own.
+  const items = [...el.querySelectorAll<HTMLElement>('.aw-title__item')];
+  const select = (item: HTMLElement) => {
+    for (const i of items) i.classList.toggle('is-selected', i === item);
+  };
+  for (const item of items) {
+    item.addEventListener('pointerenter', () => select(item));
+    item.addEventListener('focus', () => select(item));
+  }
+  const stopsRow = () => [...el.querySelectorAll<HTMLElement>('.aw-title__stop')];
+  el.addEventListener('keydown', (e) => {
+    const move = menuMove(e.key);
+    if (!move || e.altKey || e.ctrlKey || e.metaKey) return;
+    const stops = stopsRow();
+    const at = document.activeElement as HTMLElement | null;
+    const inMenu = at ? items.indexOf(at) : -1;
+    const inStops = at ? stops.indexOf(at) : -1;
+    let next: HTMLElement | undefined;
+    if (inStops >= 0) {
+      // Along the row; up goes back to the menu.
+      if (move === 'left' || move === 'right') next = stops[(inStops + (move === 'right' ? 1 : -1) + stops.length) % stops.length];
+      else if (move === 'up') next = items[items.length - 1];
+    } else if (move === 'up' || move === 'down') {
+      // From nowhere in particular, the arrows start from whatever is chosen.
+      const from = inMenu >= 0 ? inMenu : items.findIndex((i) => i.classList.contains('is-selected'));
+      const to = from + (move === 'down' ? 1 : -1);
+      if (inMenu < 0) next = items[Math.max(0, from)];
+      else if (to >= items.length) next = stops[0];
+      else next = items[Math.max(0, to)];
+    }
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  });
 
   // The tour: autopilot to each stop in turn, picking up at the first one not yet seen.
   let tourStart: StopId = TOUR_ORDER[0];

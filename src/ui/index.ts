@@ -15,6 +15,7 @@ import { createWarp } from './hud/warp';
 import { loadStage } from './loadStage';
 import { loadImage } from './minimap';
 import './styles/ui.css';
+import './styles/title.css';
 import { createBriefingView } from './views/briefing';
 import { createChatView } from './views/chat';
 import { createLoadingView } from './views/loading';
@@ -233,9 +234,8 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
       room.flash();
     },
     titleRight() {
-      if (title.el.hidden) return null;
-      const r = title.card.getBoundingClientRect();
-      return r.width > 0 ? r.right : null;
+      // The title's text is centred and spans the screen, so every beacon icon is behind it.
+      return title.el.hidden ? null : innerWidth;
     },
     setPageHref(href: string) {
       error.setPageHref(href);

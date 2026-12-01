@@ -38,7 +38,7 @@ export interface Skyline {
   height: number;
   /** The row the city stands on. */
   horizon: number;
-  /** Where the buildings begin: clear of the title on a wide screen, the left edge on a narrow one. */
+  /** Where the buildings begin: the left edge. (The title is centred now, so the city runs the whole width under it.) */
   left: number;
   blocks: Block[];
   tower: { x: number; height: number };
@@ -50,10 +50,11 @@ export const TOWER_START = 0.08;
 export function layoutSkyline(width: number, height: number): Skyline {
   const wide = width > height * 1.1;
   const horizon = Math.floor(height * (wide ? 0.8 : 0.88));
-  const left = wide ? Math.floor(width * 0.4) : 0;
-  const span = width - left;
+  const left = 0;
+  const span = width;
   // Roughly where the real tower stands in the title screen's opening shot, so one gives way to the other.
-  const towerX = Math.floor(left + span * (wide ? 0.4 : 0.62));
+  // Off to the right, clear of the title's name and menu, which are centred.
+  const towerX = Math.floor(span * (wide ? 0.86 : 0.88));
   const tower = { x: towerX, height: Math.max(24, Math.floor(horizon * (wide ? 0.72 : 0.5))) };
   const random = seeded(1840);
   const blocks: Block[] = [];
@@ -62,7 +63,7 @@ export function layoutSkyline(width: number, height: number): Skyline {
     while (x < width) {
       const w = 5 + Math.floor(random() * (back ? 10 : 8));
       // A city centre: tallest around the tower, low at the edges.
-      const d = (x + w / 2 - towerX) / (span * 0.2);
+      const d = (x + w / 2 - towerX) / (span * 0.13);
       const cbd = Math.exp(-d * d);
       const tall = (back ? 0.07 : 0.035) + cbd * (back ? 0.3 : 0.18);
       const h = Math.max(4, Math.floor(horizon * tall * (0.55 + random() * 0.7)));

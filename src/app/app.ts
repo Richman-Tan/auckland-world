@@ -4,6 +4,7 @@
  * The title screen and content ship in the entry chunk; three.js and the map load in the background.
  */
 import { type Hotspot, SKY_DECK_SPOTS, hotspotPoint } from '../room/layout';
+import { ATTRACT_SPEED, ATTRACT_START, type AttractPath, attractAt, attractCamera, attractClear, attractPath } from '../shared/attract';
 import { detailLadder, lowDetailLevel } from '../shared/detail';
 import { applyPixelScale } from '../shared/pixelScale';
 import { aucklandSolarHour, aucklandTime, chosenSolarHour, dayPart, lookAtSolar } from '../shared/timeOfDay';
@@ -300,6 +301,12 @@ export function startApp(): void {
           loaded.sim.reset({ ...holdingPosition(stop), speed: 50 });
           snapCamera(loaded);
         }
+      } else if (next.kind === 'flying' && attract) {
+        // Flying on from the title: the plane is yours from where it is, mid-flight, and the camera
+        // swings in behind it from where it was watching.
+        const pose = attractAt(attract, attractS);
+        loaded.sim.reset({ pos: { ...pose.pos }, heading: pose.heading, speed: 48 });
+        loaded.hold.reset(loaded.camera.camera);
       } else if (next.kind === 'flying' || next.kind === 'autopilot') {
         // Free flight, or the tour setting off for its first stop.
         loaded.sim.reset({ ...spawnPoint(content, loaded.world.meta), speed: 55 });
@@ -692,6 +699,20 @@ export function startApp(): void {
   };
   const renderPose: FlightState = structuredClone(prevPose);
   let attractAngle = 0;
+  /**
+   * The flight behind the title screen (shared/attract.ts): the loop the plane flies itself round,
+   * and how far round it is. Null until the city has loaded, and on a map the loop does not fit,
+   * where the title falls back to circling the Sky Tower.
+   */
+  let attract: AttractPath | null | undefined;
+  let attractS = ATTRACT_START;
+  const attractLoop = (l: Loaded): AttractPath | null => {
+    if (attract === undefined) {
+      const path = attractPath(l.world.meta.geo);
+      attract = attractClear(path, l.world.query) ? path : null;
+    }
+    return attract;
+  };
   /** When the live city was first shown (frame clock, seconds); the title camera eases in from then. */
   let revealedAt: number | null = null;
 
@@ -861,9 +882,31 @@ export function startApp(): void {
       }
       const held = holdingAt(state);
       l.hold.apply(dt, l.camera.camera, held ? placement(held) : null, l.world.query, cover);
+    } else if ((state.kind === 'title' || state.kind === 'loading') && attractLoop(l)) {
+      // Attract mode, as on a game's title screen: the plane flies itself low round the city and
+      // the camera follows beside it. With reduced motion it is one still frame of the same flight.
+      const path = attractLoop(l) as AttractPath;
+      if (!reducedMotion()) attractS += dt * ATTRACT_SPEED;
+      const pose = attractAt(path, attractS);
+      renderPose.pos.x = pose.pos.x;
+      renderPose.pos.y = pose.pos.y;
+      renderPose.pos.z = pose.pos.z;
+      renderPose.heading = pose.heading;
+      renderPose.pitch = pose.pitch;
+      renderPose.bank = pose.bank;
+      renderPose.speed = ATTRACT_SPEED;
+      renderPose.vy = 0;
+      renderPose.boosting = false;
+      // It starts further back and higher as the city appears, and settles in over a few seconds.
+      const sinceReveal = revealedAt === null ? 0 : time - revealedAt;
+      const settle = reducedMotion() ? 1 : 1 - Math.pow(1 - Math.min(1, sinceReveal / ATTRACT_SETTLE_S), 3);
+      const view = attractCamera(pose, innerWidth > innerHeight * 1.1, settle);
+      const cam = l.camera.camera;
+      cam.position.set(...view.position);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(...view.target);
     } else if (state.kind === 'title' || state.kind === 'loading') {
-      // Attract mode: a slow orbit around the CBD behind the title screen.
-      // Slow orbit around the Sky Tower, framed in the right third so the title card has the left.
+      // On a map the flight does not fit: a slow orbit around the Sky Tower from high up.
       if (!reducedMotion()) attractAngle += dt * 0.03;
       const st = l.world.meta.landmarks.skyTower;
       const cam = l.camera.camera;
@@ -874,17 +917,14 @@ export function startApp(): void {
       const cx = st.x + Math.sin(attractAngle) * radius;
       const cz = st.z + Math.cos(attractAngle) * radius;
       cam.position.set(cx, 290 + (1 - settle) * 170, cz);
-      const fx = (st.x - cx) / radius;
-      const fz = (st.z - cz) / radius;
-      // Camera right vector is (-fz, 0, fx); aim left of the tower to push it right on screen.
-      const shift = innerWidth > innerHeight * 1.1 ? radius * 0.32 : 0;
-      cam.lookAt(st.x + fz * shift, st.groundY + 140, st.z - fx * shift);
+      cam.lookAt(st.x, st.groundY + 140, st.z);
       copyPose(renderPose, l.sim.state);
     } else {
       copyPose(renderPose, l.sim.state);
     }
 
-    l.plane.object.visible = state.kind !== 'title' && state.kind !== 'loading';
+    // Behind the title the plane is in the picture only when it is flying the loop.
+    l.plane.object.visible = (state.kind !== 'title' && state.kind !== 'loading') || !!attract;
     l.plane.update(renderPose, time);
     l.world.update(dt, time, l.camera.camera);
     l.world.render(l.camera.camera);

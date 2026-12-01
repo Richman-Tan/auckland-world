@@ -1,0 +1,166 @@
+/*
+ * The home screen, as a game's title screen: the name as a logo over the live city, a short menu
+ * with a cursor, and the five stops along the bottom.
+ *
+ * Three rules keep it calm:
+ *  - nothing is boxed. What is chosen is brighter and has the cursor; the rest is dimmer;
+ *  - two faces only, both pixel faces: the display face for the name, the menu and the stops,
+ *    the mono face for everything small;
+ *  - one accent, kowhai yellow, for whatever is live (the cursor, the role, the loader). Red is
+ *    only the logo's shadow, and a stop's own colour is only the number beside it.
+ *
+ * The markup is in the page before the script is (titleHtml.ts), so everything here has to look
+ * right with the buttons still switched off (.is-booting).
+ */
+.aw-title {
+  position: absolute; inset: 0; pointer-events: auto; overflow-y: auto; overflow-x: hidden; isolation: isolate;
+  display: grid; grid-template-rows: auto minmax(min-content, 1fr) auto auto; justify-items: center; row-gap: 10px;
+  padding: calc(var(--safe-t) + 22px) calc(var(--safe-r) + 4vw) calc(var(--safe-b) + 14px) calc(var(--safe-l) + 4vw);
+  text-align: center;
+  /* An ink outline one pixel wide: what keeps small pixel type readable over a bright, busy city. */
+  --outline: var(--u) 0 0 var(--ink), calc(var(--u) * -1) 0 0 var(--ink), 0 var(--u) 0 var(--ink), 0 calc(var(--u) * -1) 0 var(--ink), var(--u) var(--u) 0 var(--ink);
+}
+/* Legibility over the live city: a soft shade behind the middle and along the bottom, and the rest left clear. */
+.aw-title .aw-title__scrim {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 50% 44% at 50% 50%, rgba(6, 18, 22, 0.8) 0%, rgba(6, 18, 22, 0.6) 46%, rgba(6, 18, 22, 0) 76%),
+    linear-gradient(180deg, rgba(6, 18, 22, 0.6) 0%, rgba(6, 18, 22, 0) 15%, rgba(6, 18, 22, 0) 56%, rgba(6, 18, 22, 0.92) 100%);
+}
+
+/* ---- the line at the top: where this is, and the time there */
+.aw-title .aw-title__place {
+  display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px calc(var(--u) * 2);
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.26em; color: rgba(244, 236, 216, 0.86); text-shadow: var(--outline);
+}
+.aw-title .aw-title__pin { width: calc(var(--u) * 2); height: calc(var(--u) * 2); background: var(--kowhai); }
+.aw-title .aw-title__clock::before { content: '·'; margin-right: calc(var(--u) * 2); }
+
+/* ---- the logo and the menu */
+.aw-title .aw-title__card { align-self: center; display: flex; flex-direction: column; align-items: center; max-width: 100%; padding: 1vh 0 2vh; }
+.aw-title .aw-title__name {
+  font-family: var(--display); font-weight: 400; font-size: clamp(64px, 12.6vw, 176px); line-height: 0.8; letter-spacing: 0.01em;
+  color: var(--cream);
+  text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 var(--ink), calc(var(--u) * 2) calc(var(--u) * 2) 0 var(--pohutukawa);
+}
+.aw-title .aw-title__role {
+  display: flex; align-items: center; gap: 14px; margin-top: clamp(8px, 1.6vh, 18px);
+  font-size: clamp(12px, 1.15vw, 15px); text-transform: uppercase; letter-spacing: 0.44em; text-indent: 0.44em; color: var(--kowhai);
+  text-shadow: var(--outline);
+}
+/* A rule either side, as on a game's subtitle. */
+.aw-title .aw-title__role::before, .aw-title .aw-title__role::after { content: ''; width: clamp(18px, 4vw, 56px); height: var(--u); background: currentColor; opacity: 0.7; }
+.aw-title .aw-title__tag { max-width: 46ch; margin-top: clamp(8px, 1.4vh, 14px); font-size: 12px; line-height: 1.5; letter-spacing: 0.04em; color: rgba(244, 236, 216, 0.9); text-shadow: var(--outline); }
+
+.aw-title .aw-title__menu { display: grid; justify-items: center; gap: 2px; margin-top: clamp(14px, 3.4vh, 36px); }
+.aw-title .aw-title__item {
+  appearance: none; background: none; border: 0; border-radius: 0; cursor: pointer; text-decoration: none;
+  position: relative; display: inline-flex; align-items: baseline; gap: 12px; min-height: 40px;
+  padding: 4px 38px;
+  font-family: var(--display); font-size: clamp(26px, 2.75vw, 38px); line-height: 1; letter-spacing: 0.05em; text-transform: uppercase;
+  color: #a9a594; text-shadow: var(--outline);
+  transition: color 80ms steps(2), opacity 180ms steps(3) calc(var(--i, 0) * 45ms);
+}
+/* The cursor: beside whatever is chosen, blinking the way a waiting game does. */
+.aw-title .aw-title__item::before {
+  content: '>'; position: absolute; left: 12px; top: 4px; color: var(--kowhai); visibility: hidden; text-shadow: var(--outline);
+}
+.aw-title .aw-title__item.is-selected { color: var(--cream); }
+.aw-title .aw-title__item.is-selected::before { visibility: visible; animation: aw-title-cursor 0.9s steps(1) infinite; }
+.aw-title .aw-title__item:focus-visible { outline: none; }
+.aw-title .aw-title__item:focus-visible > span:first-child { box-shadow: 0 var(--u) 0 var(--kowhai); }
+.aw-title .aw-title__item:active { transform: translateY(var(--u)); }
+@keyframes aw-title-cursor { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.aw-title .aw-title__tournote { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--kowhai); text-shadow: none; }
+
+/* ---- one slot under the menu: the loader while the city loads, then how to use the menu */
+.aw-title .aw-title__status { position: relative; width: min(340px, 82vw); height: 50px; margin-top: clamp(10px, 2vh, 20px); }
+.aw-title .aw-title__loader { position: absolute; inset: 0; display: grid; align-content: start; gap: 5px; transition: opacity 0.4s steps(4) 0.5s; }
+.aw-title .aw-title__loadhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.16em; text-shadow: var(--outline); }
+.aw-title .aw-title__loadlabel { color: var(--cream); }
+.aw-title .aw-title__loadpct { color: var(--kowhai); }
+.aw-title .aw-title__bar { height: calc(var(--u) * 2); background: rgba(244, 236, 216, 0.22); }
+.aw-title .aw-title__barfill { display: block; height: 100%; width: 0; background: var(--kowhai); transition: width 0.25s steps(5); }
+/* Before the script can say how far along it is: a block sliding along the bar. */
+.aw-title .aw-title__loader:not([data-known]) .aw-title__barfill { width: 30%; animation: aw-slide 1.2s steps(12) infinite; }
+.aw-title .aw-title__loadnote { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-title .aw-title__loader.is-done { opacity: 0; pointer-events: none; }
+.aw-title .aw-title__loader.is-failed .aw-title__barfill { background: var(--pohutukawa); }
+.aw-title .aw-title__loader.is-failed .aw-title__loadpct { display: none; }
+.aw-title .aw-title__menuhint {
+  position: absolute; inset: 0; display: grid; place-items: start center; padding-top: 4px;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.22em; color: rgba(244, 236, 216, 0.8); text-shadow: var(--outline);
+  opacity: 0; transition: opacity 0.3s steps(3) 1s;
+}
+.aw-title.is-ready .aw-title__menuhint { opacity: 1; }
+
+/* ---- the stops, along the bottom: a number in the stop's colour, its name, and where it is */
+.aw-title .aw-title__dock { width: min(1040px, 100%); display: grid; gap: 8px; padding-top: 10px; border-top: var(--u) solid rgba(244, 236, 216, 0.2); }
+.aw-title .aw-title__or { font-size: 10px; text-transform: uppercase; letter-spacing: 0.24em; color: rgba(244, 236, 216, 0.75); text-shadow: var(--outline); transition: opacity 180ms steps(3) 120ms; }
+.aw-title .aw-title__stops { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px clamp(14px, 3.6vw, 60px); }
+.aw-title .aw-title__stop {
+  appearance: none; background: none; border: 0; border-radius: 0; cursor: pointer; min-height: 44px;
+  display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px; text-align: left; white-space: nowrap; color: #cfc8b5;
+  transition: color 80ms steps(2), opacity 180ms steps(3) calc(var(--i, 0) * 45ms);
+}
+.aw-title .aw-title__stopkey { font-family: var(--display); font-size: 22px; line-height: 0.9; color: var(--accent); text-shadow: var(--outline); }
+.aw-title .aw-title__stoptext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.aw-title .aw-title__stoplabel { font-family: var(--display); font-size: 22px; line-height: 0.9; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: var(--outline); }
+.aw-title .aw-title__stopplace { font-size: 10px; letter-spacing: 0.08em; color: rgba(244, 236, 216, 0.74); text-shadow: var(--outline); }
+.aw-title .aw-title__stop:hover, .aw-title .aw-title__stop:focus-visible { color: var(--cream); outline: none; }
+.aw-title .aw-title__stop:hover .aw-title__stoplabel, .aw-title .aw-title__stop:focus-visible .aw-title__stoplabel { box-shadow: 0 var(--u) 0 var(--accent); }
+/* A stop already seen keeps its colour and gets a tick, so the unseen ones stand out without anything looking switched off. */
+.aw-title .aw-title__stop.is-seen .aw-title__stoplabel::after { content: ' ✓'; color: var(--accent); font-family: var(--mono); font-size: 0.5em; vertical-align: 0.35em; }
+
+/* ---- the last line: the keys, and the credits */
+.aw-title .aw-title__foot { width: min(1040px, 100%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 28px; }
+.aw-title .aw-title__hint, .aw-title .aw-title__credit { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(244, 236, 216, 0.6); text-shadow: var(--outline); }
+.aw-title .aw-title__credit a { color: var(--dim); }
+
+/* ---- waking up: until the script has wired them the controls are dim, then they light one after another */
+.aw-title.is-booting button { opacity: 0.4; cursor: default; }
+.aw-title.is-booting .aw-title__item.is-selected::before { animation: none; opacity: 0.5; }
+.aw-title.is-booting .aw-title__or { opacity: 0.6; }
+
+/* ---- narrower: the places under the stops go, so the five still sit on one line where they can */
+@media (max-width: 900px) {
+  .aw-title .aw-title__stopplace { display: none; }
+  .aw-title .aw-title__stop { min-height: 40px; align-items: center; }
+}
+/* ---- a phone held upright: everything a little smaller, the places under the stops dropped */
+@media (max-width: 620px) {
+  .aw-title { padding: calc(var(--safe-t) + 16px) calc(var(--safe-r) + 14px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 14px); }
+  .aw-title .aw-title__scrim {
+    background:
+      radial-gradient(ellipse 96% 40% at 50% 46%, rgba(6, 18, 22, 0.72) 0%, rgba(6, 18, 22, 0.5) 50%, rgba(6, 18, 22, 0) 78%),
+      linear-gradient(180deg, rgba(6, 18, 22, 0.55) 0%, rgba(6, 18, 22, 0) 14%, rgba(6, 18, 22, 0) 52%, rgba(6, 18, 22, 0.92) 100%);
+  }
+  .aw-title .aw-title__place { letter-spacing: 0.18em; }
+  .aw-title .aw-title__name { font-size: clamp(56px, 21vw, 104px); }
+  .aw-title .aw-title__role { letter-spacing: 0.3em; text-indent: 0.3em; }
+  .aw-title .aw-title__item { min-height: 46px; font-size: 28px; }
+  .aw-title .aw-title__stoplabel, .aw-title .aw-title__stopkey { font-size: 20px; }
+  /* The keys are a desktop's; the credits stay. */
+  .aw-title .aw-title__hint { display: none; }
+  .aw-title .aw-title__credit { text-align: center; }
+}
+/* ---- short and wide (a phone on its side): drop the line of text, tighten the rest */
+@media (max-height: 520px) {
+  .aw-title { row-gap: 4px; padding-top: calc(var(--safe-t) + 10px); padding-bottom: calc(var(--safe-b) + 8px); }
+  .aw-title .aw-title__tag, .aw-title .aw-title__or, .aw-title .aw-title__stopplace, .aw-title .aw-title__hint { display: none; }
+  .aw-title .aw-title__name { font-size: clamp(48px, 17vh, 96px); }
+  .aw-title .aw-title__menu { margin-top: 8px; }
+  .aw-title .aw-title__item { min-height: 32px; font-size: 24px; padding-top: 2px; padding-bottom: 2px; }
+  .aw-title .aw-title__status { height: 30px; margin-top: 4px; }
+  .aw-title .aw-title__loadnote { display: none; }
+  .aw-title .aw-title__dock { padding-top: 4px; }
+  .aw-title .aw-title__stop { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
+  .aw-title .aw-title__stoplabel, .aw-title .aw-title__stopkey { font-size: 20px; }
+}
+/* On a touch screen there are no arrow keys to explain. */
+@media (pointer: coarse) { .aw-title .aw-title__menuhint { display: none; } }
+/* While the loading picture is still up, the screen behind the text is its own dark sky: no shade needed in the middle. */
+.aw-ui:not(.aw-world-ready) .aw-title .aw-title__scrim { background: linear-gradient(180deg, rgba(6, 18, 22, 0.3) 0%, rgba(6, 18, 22, 0) 40%, rgba(6, 18, 22, 0.75) 100%); }
+@media (prefers-reduced-motion: reduce) {
+  .aw-title .aw-title__item.is-selected::before { animation: none; }
+}

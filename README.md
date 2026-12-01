@@ -5,7 +5,7 @@
 
 **Live at [richmantan.dev](https://richmantan.dev/).** Richman Tan's portfolio as a little flight over real central Auckland. Fly a pixel plane to the beacons for projects, work, study and the rest, land inside the Sky Tower, chat on the Harbour Bridge, or read it all as a plain page at [`/page/`](https://richmantan.dev/page/).
 
-[![The title screen: the name and five stops on the left, the Sky Tower and the city behind](docs/screenshots/title.jpg)](https://richmantan.dev/)
+[![The title screen: the name as a logo over a low flight along Westhaven marina, a menu of three under it and the five stops in a row along the bottom](docs/screenshots/title.jpg)](https://richmantan.dev/)
 
 The city is real: about 33,000 buildings from OpenStreetMap on terrain from LINZ's 1 m LiDAR survey, 7.2 by 8 km, packed into about 2.4 MB of map data (1.8 MB of it needed before the city is shown) and drawn at low resolution with dithered, toon-stepped shaders. There is no framework and no game engine, just TypeScript, [three.js](https://threejs.org/) and Vite. The title screen is interactive after 35 KB of gzipped JavaScript; three.js and the map load behind it.
 
@@ -122,18 +122,22 @@ Set `ANTHROPIC_API_KEY` in the Vercel project for the AI chat; without it the ch
 - `src/content/` everything the site says (one source for the 3D view, `/page/` and the chat prompt), and `rules.ts`, what it never says
 - `src/shared/` binary map formats, collision, the Harbour Bridge's shape (`bridge.ts`, read by its model, its colliders and its traffic alike), palette, time of day, detail ladder and ambient paths (pure; shared by the pipeline, the runtime and the tests)
 - `scripts/` map pipeline (fetch, build, check), the synthetic map generator, and the public CV build (`scripts/cv/`)
-- `dev/*.html` dev-only harnesses for the world, flight, UI and the social card (`dev/og.html`)
+- `dev/*.html` dev-only harnesses for the world, flight, UI and the social card (`dev/og.html`), and `dev/frame.html`, which shows the site in frames of any size (phone shapes side by side, or one bare frame to capture a picture from)
 
 ### First paint, loading and the reveal
 
 The title screen is in `index.html` itself. The build prerenders it from the content (`titleHtml` in `src/ui/views/titleHtml.ts`, written in by `scripts/vite/pagePrerender.ts`), so the name, the pitch and every button are painted from the first response, with no script. When the script arrives it takes over those same elements (`src/ui/views/title.ts`) rather than drawing new ones, and the buttons, dim until then, light up in turn. "Read it as a page" is a plain link and works from the start.
 
+It is laid out as a game's title screen: the name as a logo in the middle, a menu of three under it (fly, take the tour, read it as a page), the five stops as a row along the bottom, and nothing in a box. The arrow keys move through the menu and along the stops (`menuMove` in `title.ts`), and Enter starts whatever the cursor is on. All of it is set in the two pixel faces, each with a one-pixel ink outline so it stays readable over a bright city (`src/ui/styles/title.css`).
+
+Behind it the plane flies itself: a twelve-kilometre loop round the city, low along the waterfront and over the suburbs (`src/shared/attract.ts`), with the camera behind and to one side so the plane sits clear of the menu, or straight behind and higher on a tall screen. The loop is checked against the ground, every building and every landmark before it is used, for the plane and for the camera's own track, and a test flies the whole of it on the real map; if it ever fails that check, the camera circles the Sky Tower instead. Pressing Fly hands you the plane where it is, and the camera swings in behind it.
+
 - **No jump.** The two typefaces are preloaded, and the display face waits rather than showing the name in a stand-in. A few lines in the head set the pixel scale before the first paint, by the same rule the renderer uses later (`src/shared/pixelScale.ts`; a test holds the two together).
-- **Loading.** Behind the title is the boot scene (`src/ui/boot/`): a blueprint of the skyline on a small 2D canvas that goes up as the map arrives, with the Sky Tower as the gauge. Its mast is finished when the load is. The loader beside it gives the stage in words, a percentage and the megabytes. The download reports real bytes and takes most of the bar; building the geometry and compiling the shaders report nothing of their own, so the bar holds at a mark for each instead of pretending to move (`src/ui/loadStage.ts`).
-- **The reveal.** Once the live city has really been drawn, the blueprint dissolves away from the Sky Tower outwards in an ordered dither, and the title camera eases in from high and wide. With reduced motion it is a cut, and the camera does not move.
+- **Loading.** Behind the title is the boot scene (`src/ui/boot/`): a blueprint of the skyline on a small 2D canvas that goes up as the map arrives, with the Sky Tower as the gauge. Its mast is finished when the load is. The loader under the menu gives the stage in words, a percentage and the megabytes. The download reports real bytes and takes most of the bar; building the geometry and compiling the shaders report nothing of their own, so the bar holds at a mark for each instead of pretending to move (`src/ui/loadStage.ts`).
+- **The reveal.** Once the live city has really been drawn, the blueprint dissolves away from the Sky Tower outwards in an ordered dither, and the title camera eases in from high and wide onto the plane. With reduced motion it is a cut, and the plane and the camera hold still.
 - **Never a gate.** Every button works while the map loads: flying early goes to the loading view over the same scene. A link straight to a stop skips the title from the first paint. If the map fails, the loader says so and points at the page version.
 
-<img src="docs/screenshots/loading.jpg" alt="The title screen while the map loads: a blueprint skyline rising on the right, the Sky Tower part built, and a loader reading Fetching the map 62%" width="720">
+<img src="docs/screenshots/loading.jpg" alt="The title screen while the map loads: a blueprint skyline along the bottom with the Sky Tower part built on the right, and under the menu a loader reading Building the city 86%" width="720">
 
 Beside the place name the title shows the time in Auckland and the part of the day, because that is what the city is lit for; it hides when a fixed time of day is chosen.
 

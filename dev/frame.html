@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>frame</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #20262a; color: #cfd6d8; font: 12px ui-monospace, monospace; }
+      body { display: flex; gap: 24px; align-items: flex-start; justify-content: center; padding: 16px; box-sizing: border-box; flex-wrap: wrap; }
+      figure { margin: 0; }
+      figcaption { margin-bottom: 6px; }
+      iframe { border: 1px solid #55626a; display: block; background: #0b1c20; }
+      /* ?bare: one frame hard against the top left corner with nothing round it, for capturing. */
+      body.bare { padding: 0; display: block; }
+      body.bare figcaption { display: none; }
+      body.bare iframe { border: 0; }
+    </style>
+  </head>
+  <body>
+    <!--
+      The site in frames of a given size, for checking narrow layouts side by side without a phone:
+        dev/frame.html?sizes=390x844,844x390&src=/%3Ftime%3Dafternoon
+      Media queries see each frame's own size. (Touch is not pretended: pointer stays as it is.)
+      Add &bare for a frame with nothing round it, to capture a picture of an exact size.
+    -->
+    <script>
+      const q = new URLSearchParams(location.search);
+      const src = q.get('src') ?? '/';
+      document.body.classList.toggle('bare', q.has('bare'));
+      for (const size of (q.get('sizes') ?? '390x844').split(',')) {
+        const [w, h] = size.split('x').map(Number);
+        const fig = document.createElement('figure');
+        fig.innerHTML = `<figcaption>${w} x ${h}</figcaption>`;
+        const frame = document.createElement('iframe');
+        frame.width = String(w);
+        frame.height = String(h);
+        frame.src = src;
+        fig.append(frame);
+        document.body.append(fig);
+      }
+    </script>
+  </body>
+</html>

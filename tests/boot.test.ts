@@ -10,7 +10,8 @@ import { aucklandTime, dayPart, SOLAR } from '../src/shared/timeOfDay';
 import { TOWER_START, bayer4, clearsAt, layoutSkyline, risen, towerHalfWidth, towerRisen, windowLit } from '../src/ui/boot/skyline';
 import { CONTROLS_HINT } from '../src/ui/controls';
 import { COMPILE_MARK, DOWNLOAD_SHARE, loadStage } from '../src/ui/loadStage';
-import { LOADING_BUILDINGS, LOADING_FACT, titleHtml } from '../src/ui/views/titleHtml';
+import { menuMove } from '../src/ui/views/title';
+import { LOADING_BUILDINGS, LOADING_FACT, MENU_HINT, titleHtml } from '../src/ui/views/titleHtml';
 
 const file = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -43,8 +44,34 @@ describe('the title screen as HTML', () => {
   });
 
   it('keeps the page version one plain link away from the first paint', () => {
-    expect(html).toMatch(/<a class="[^"]*aw-title__read[^"]*" href="\/page\/"[^>]*>Read it as a page<\/a>/);
+    expect(html).toMatch(/<a class="[^"]*aw-title__read[^"]*" href="\/page\/"[^>]*><span>Read it as a page<\/span><\/a>/);
     expect(html).toContain('<a href="/page/#credits">Credits</a>');
+  });
+
+  it('is a menu of three with the cursor on Fly, and a line saying how to use it', () => {
+    const items = html.match(/class="aw-title__item [^"]*"/g) ?? [];
+    expect(items).toHaveLength(3);
+    expect(items.filter((i) => i.includes('is-selected'))).toEqual(['class="aw-title__item aw-title__fly is-selected"']);
+    // Fly, the tour, then the page: the order the arrow keys walk them in.
+    expect(html.indexOf('aw-title__fly')).toBeLessThan(html.indexOf('aw-title__tour'));
+    expect(html.indexOf('aw-title__tour')).toBeLessThan(html.indexOf('aw-title__read'));
+    expect(html).toContain(`<p class="aw-title__menuhint" aria-hidden="true">${MENU_HINT}</p>`);
+    // The stops come after the menu, in their own strip.
+    expect(html.indexOf('aw-title__dock')).toBeGreaterThan(html.indexOf('aw-title__menuhint'));
+    for (const key of ['up', 'down', 'left', 'right'] as const) expect(menuMove(`Arrow${key[0].toUpperCase()}${key.slice(1)}`)).toBe(key);
+    expect(menuMove('Enter')).toBeNull();
+  });
+
+  it('is set in two pixel faces and nothing is boxed', () => {
+    const css = file('src/ui/styles/title.css');
+    // No system sans, and no outlined rectangles: the only borders are the rule over the stops.
+    expect(css).not.toContain('var(--sans)');
+    const borders = css.match(/[^-]border(-[a-z]+)?:[^;]+;/g) ?? [];
+    for (const b of borders) expect(/border(-radius)?: 0;|border-top:/.test(b), b).toBe(true);
+    expect(css).not.toMatch(/box-shadow: var\(--u\) var\(--u\)/);
+    // The old sheet's rules for the title are gone from the main one.
+    const main = file('src/ui/styles/ui.css');
+    expect(main.match(/\.aw-title__/g) ?? []).toHaveLength(1);
   });
 
   it('announces the loader by its label only', () => {
@@ -160,10 +187,20 @@ describe('the skyline that goes up while the map loads', () => {
     }
   });
 
-  it('keeps clear of the title on a wide screen and uses the whole width on a narrow one', () => {
-    expect(layoutSkyline(735, 372).left).toBeGreaterThan(250);
-    expect(layoutSkyline(195, 380).left).toBe(0);
-    expect(layoutSkyline(735, 372).blocks.length).toBeGreaterThan(40);
+  it('runs the whole width under the centred title, with the tower off to the right of it', () => {
+    for (const [w, h] of [[735, 372], [195, 380]]) {
+      const s = layoutSkyline(w, h);
+      expect(s.left).toBe(0);
+      // Right of the name and the menu, which sit in the middle of the screen.
+      expect(s.tower.x / w).toBeGreaterThan(0.8);
+      expect(s.tower.x).toBeLessThan(w - 4);
+      expect(Math.min(...s.blocks.map((b) => b.x))).toBeLessThan(8);
+    }
+    expect(layoutSkyline(735, 372).blocks.length).toBeGreaterThan(60);
+    // The middle of the screen, where the menu is, has only low buildings behind it.
+    const wide = layoutSkyline(735, 372);
+    const middle = wide.blocks.filter((b) => b.x > 735 * 0.3 && b.x + b.w < 735 * 0.7);
+    expect(Math.max(...middle.map((b) => b.height))).toBeLessThan(wide.horizon * 0.2);
   });
 
   it('makes the tower the tallest thing, and the city tallest around it', () => {

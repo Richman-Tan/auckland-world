@@ -80,69 +80,7 @@
   border: var(--u) solid currentColor; font-size: 11px; line-height: 1.5;
 }
 
-/* ------------------------------------------------------------------- title */
-.aw-title {
-  position: absolute; inset: 0; pointer-events: auto; overflow-y: auto; overflow-x: hidden;
-  display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-  padding: calc(var(--safe-t) + 32px) calc(var(--safe-r) + 6vw) calc(var(--safe-b) + 24px) calc(var(--safe-l) + 6vw);
-  isolation: isolate;
-}
-/* Legibility over the live city: dark on the left where the card sits, clear on the right. */
-.aw-title__scrim {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(6, 18, 22, 0.92) 0%, rgba(6, 18, 22, 0.82) 36%, rgba(6, 18, 22, 0.3) 60%, rgba(6, 18, 22, 0) 76%),
-    linear-gradient(0deg, rgba(6, 18, 22, 0.55) 0%, rgba(6, 18, 22, 0) 22%);
-}
-.aw-title__card { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 3); max-width: min(840px, 100%); }
-.aw-title__place {
-  display: inline-flex; align-items: center; gap: calc(var(--u) * 2);
-  font-size: 12px; text-transform: uppercase; letter-spacing: 0.22em; color: var(--dim);
-}
-.aw-title__pin { width: calc(var(--u) * 2.5); height: calc(var(--u) * 2.5); background: var(--pohutukawa); box-shadow: var(--u) var(--u) 0 var(--ink); }
-.aw-title__name {
-  font-family: var(--display); font-weight: 400; font-size: clamp(60px, 10vw, 132px); line-height: 0.86; margin-top: calc(var(--u) * -1);
-  color: var(--cream); text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 var(--ink), calc(var(--u) * 2) calc(var(--u) * 2) 0 var(--pohutukawa);
-}
-.aw-title__role { font-family: var(--display); font-size: clamp(24px, 3.4vw, 38px); color: var(--kowhai); line-height: 1; text-shadow: var(--u) var(--u) 0 var(--ink); }
-.aw-title__tag { max-width: 32em; font-family: var(--sans); font-size: 17px; line-height: 1.45; color: var(--cream); opacity: 0.92; -webkit-font-smoothing: antialiased; }
-.aw-title__cta { display: flex; flex-wrap: wrap; align-items: stretch; gap: calc(var(--u) * 3); margin-top: calc(var(--u) * 2); }
-.aw-ui .aw-title__fly {
-  font-family: var(--display); font-size: 32px; letter-spacing: 0.03em; text-transform: none;
-  padding: calc(var(--u) * 2) calc(var(--u) * 4) calc(var(--u) * 2) calc(var(--u) * 4); gap: calc(var(--u) * 3);
-}
-.aw-title__plane { width: 33px; height: 15px; flex: none; }
-.aw-title__cap {
-  font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.4;
-  border: var(--u) solid currentColor; padding: 1px 6px; opacity: 0.9;
-}
-.aw-ui .aw-title__read { align-self: stretch; font-size: 12px; }
-.aw-ui .aw-btn--ghost { background: rgba(6, 18, 22, 0.35); }
-.aw-ui .aw-btn--ghost:hover { background: var(--cream); color: var(--ink); }
-.aw-title__or { font-size: 11px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--dim); margin-top: calc(var(--u) * 3); }
-.aw-title__stops { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(var(--u) * 2); width: 100%; }
-.aw-title__stop {
-  appearance: none; width: 100%; height: 100%; min-height: 64px; cursor: pointer; text-align: left;
-  display: flex; align-items: flex-start; gap: calc(var(--u) * 2);
-  padding: calc(var(--u) * 2.5) calc(var(--u) * 3);
-  background: rgba(9, 27, 31, 0.78); color: var(--cream);
-  border: var(--u) solid rgba(244, 236, 216, 0.28); border-left: calc(var(--u) * 2) solid var(--accent);
-  box-shadow: var(--u) var(--u) 0 var(--ink);
-  transition: transform 80ms steps(2), background 80ms steps(2);
-}
-.aw-title__stop:hover, .aw-title__stop:focus-visible { background: rgba(9, 27, 31, 0.95); border-color: var(--accent); transform: translate(calc(var(--u) * -0.5), calc(var(--u) * -0.5)); }
-.aw-title__stop:focus-visible { outline: var(--u) solid var(--kowhai); outline-offset: var(--u); }
-.aw-title__stopkey { color: var(--accent); border: var(--u) solid var(--accent); min-width: 22px; text-align: center; font-size: 11px; line-height: 1.6; flex: none; }
-.aw-title__stoptext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.aw-title__stoplabel { font-family: var(--display); font-size: 20px; line-height: 1; letter-spacing: 0.02em; }
-.aw-title__stopplace { font-size: 11px; letter-spacing: 0.06em; color: var(--dim); overflow-wrap: anywhere; }
-.aw-title__foot {
-  position: absolute; left: calc(var(--safe-l) + 6vw); right: calc(var(--safe-r) + 6vw); bottom: calc(var(--safe-b) + 16px);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px;
-}
-.aw-title__hint { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; }
-.aw-title__credit { color: var(--dim); font-family: var(--sans); font-size: 11px; -webkit-font-smoothing: antialiased; }
-.aw-title__credit a { color: var(--cream); }
+/* The title screen has its own sheet: title.css. */
 /* ----------------------------------------------------------------- loading */
 .aw-loading {
   position: absolute; inset: 0; pointer-events: auto; display: grid; place-content: center; justify-items: center;
@@ -440,9 +378,6 @@
 /* ------------------------------------------------------------------ states */
 .aw-ui[data-state='briefing'] .aw-hud__deck, .aw-ui[data-state='chat'] .aw-hud__deck { opacity: 0.0; pointer-events: none; }
 
-@media (max-width: 1100px) and (min-width: 761px) {
-  .aw-title__stops { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 760px) {
   .aw-nav__box { grid-template-columns: 1fr; overflow-y: auto; }
   .aw-nav__map { max-height: 34vh; }
@@ -464,13 +399,6 @@
   .aw-portrait { width: 54px; height: 60px; }
   .aw-chat__name { font-size: 30px; }
   .aw-chat__meta .aw-briefing__all { display: none; }
-  .aw-title { justify-content: flex-start; padding: calc(var(--safe-t) + 28px) calc(var(--safe-r) + 18px) calc(var(--safe-b) + 18px) calc(var(--safe-l) + 18px); }
-  .aw-title__scrim { background: linear-gradient(180deg, rgba(6, 18, 22, 0.88) 0%, rgba(6, 18, 22, 0.72) 55%, rgba(6, 18, 22, 0.25) 100%); }
-  .aw-title__stops { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .aw-title__stops li:last-child { grid-column: 1 / -1; }
-  .aw-title__tag { font-size: 15px; }
-  .aw-ui .aw-title__fly { font-size: 26px; }
-  .aw-title__foot { position: static; margin-top: calc(var(--u) * 5); }
   .aw-prompt { bottom: calc(var(--safe-b) + 250px); }
   .aw-warp { top: 16%; }
   .aw-warp__tape { grid-template-columns: auto 1fr; }
@@ -502,10 +430,6 @@
   .aw-hud__deck { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 @media (max-height: 480px) {
-  .aw-title { justify-content: flex-start; }
-  .aw-title__card { gap: calc(var(--u) * 2); }
-  .aw-title__name { font-size: 56px; }
-  .aw-title__foot { position: static; margin-top: calc(var(--u) * 4); }
   .aw-briefing, .aw-chat { top: calc(var(--safe-t) + 6px); bottom: calc(var(--safe-b) + 6px); left: auto; right: calc(var(--safe-r) + 6px); width: min(400px, 52vw); max-height: none; height: auto; }
   .aw-chat__links, .aw-chat__meta .aw-briefing__all { display: none; }
   .aw-chat__meta { padding-bottom: calc(var(--u) * 2); }
@@ -567,10 +491,7 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
 }
 
 /* ------------------------------------------------- tour, progress and links */
-.aw-ui .aw-title__tour { display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; font-size: 12px; }
-.aw-title__tournote { font-size: 10px; letter-spacing: 0.08em; color: var(--kowhai); }
 /* A seen stop keeps its colour and gets a tick, so the unseen ones stand out without anything looking disabled. */
-.aw-title__stop.is-seen .aw-title__stoplabel::after,
 .aw-stopbtn.is-seen .aw-stopbtn__label::after { content: ' ✓'; color: var(--accent, var(--kowhai)); font-family: var(--mono); font-size: 0.6em; vertical-align: 0.2em; }
 .aw-nav__seen { color: var(--kowhai); text-transform: uppercase; font-size: 11px; }
 .aw-briefing__tools { display: flex; align-items: flex-start; gap: calc(var(--u) * 2); flex: none; }
@@ -633,55 +554,3 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
 .aw-boot { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; }
 /* A link straight to a stop skips the title: keep its prerendered copy out of the first paint. */
 html.aw-deep .aw-title { display: none; }
-
-/* Waking up. The title is in the page before the script is; until the script has wired the buttons
-   they are dim, then they light one after another. */
-.aw-title .aw-btn, .aw-title__stop { transition: opacity 180ms steps(3) calc(var(--i, 0) * 45ms), transform 80ms steps(2), background 80ms steps(2); }
-.aw-title.is-booting button { opacity: 0.36; cursor: default; }
-.aw-title.is-booting .aw-title__or { opacity: 0.5; }
-.aw-title__or { transition: opacity 180ms steps(3) 120ms; }
-
-/* The time in Auckland, beside the place: it is what lights the city. */
-.aw-title__clock { color: var(--kowhai); }
-.aw-title__clock::before { content: '·'; margin-right: calc(var(--u) * 2); color: var(--dim); }
-
-/* The loader: what is happening, how far along, and one true thing about it. */
-.aw-title__loader {
-  position: absolute; right: calc(var(--safe-r) + 6vw); bottom: calc(var(--safe-b) + 58px); width: min(340px, 34vw);
-  display: grid; gap: calc(var(--u) * 2);
-  transition: opacity 0.4s steps(4) 0.7s;
-}
-.aw-title__loadhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-family: var(--display); font-size: 28px; line-height: 1; }
-.aw-title__loadlabel { color: var(--cream); text-shadow: var(--u) var(--u) 0 var(--ink); }
-.aw-title__loadpct { color: var(--kowhai); text-shadow: var(--u) var(--u) 0 var(--ink); }
-.aw-title__bar { height: calc(var(--u) * 5); border: var(--u) solid var(--cream); padding: var(--u); background: var(--ink); box-shadow: var(--u) var(--u) 0 rgba(0, 0, 0, 0.5); }
-.aw-title__barfill {
-  display: block; height: 100%; width: 0;
-  background: repeating-linear-gradient(90deg, var(--kowhai) 0 calc(var(--u) * 3), #b88f10 calc(var(--u) * 3) calc(var(--u) * 4));
-  transition: width 0.25s steps(5);
-}
-/* Before the script can say how far along it is: a block sliding along the bar. */
-.aw-title__loader:not([data-known]) .aw-title__barfill { width: 30%; animation: aw-slide 1.2s steps(12) infinite; }
-.aw-title__loadnote { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; }
-.aw-title__loader.is-done { opacity: 0; pointer-events: none; }
-.aw-title__loader.is-failed .aw-title__barfill { background: var(--pohutukawa); }
-.aw-title__loader.is-failed .aw-title__loadpct { display: none; }
-/* Ready: the key on the Fly button fills in. */
-.aw-title__cap { transition: background 0.2s steps(2), color 0.2s steps(2); }
-.aw-title.is-ready .aw-title__cap { background: var(--cream); color: var(--pohutukawa); border-color: var(--cream); opacity: 1; }
-.aw-btn--primary:hover .aw-title__cap { background: var(--ink); color: var(--kowhai); border-color: var(--ink); }
-
-@media (max-width: 1100px) {
-  .aw-title__loader { position: static; width: min(420px, 100%); margin-top: calc(var(--u) * 6); }
-}
-@media (max-width: 760px) {
-  /* The clock takes its own line under the place rather than breaking in the middle of either. */
-  .aw-title__place { flex-wrap: wrap; row-gap: 2px; }
-  .aw-title__clock { flex-basis: 100%; }
-  .aw-title__clock::before { content: none; }
-  /* The title covers the whole of a narrow screen, so the boot scene sits behind its text: keep it faint. */
-  .aw-ui:not(.aw-world-ready) .aw-title__scrim { background: linear-gradient(180deg, rgba(6, 18, 22, 0.88) 0%, rgba(6, 18, 22, 0.78) 55%, rgba(6, 18, 22, 0.62) 100%); }
-}
-@media (max-height: 560px) {
-  .aw-title__loader { position: static; width: min(420px, 100%); margin-top: calc(var(--u) * 4); }
-}
