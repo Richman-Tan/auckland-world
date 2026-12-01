@@ -5,15 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OG card (dev)</title>
     <style>
-      .og-card { position: fixed; inset: 0; z-index: 5; pointer-events: none; color: #f4ecd8; }
-      .og-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,18,22,.9) 0%, rgba(6,18,22,.78) 36%, rgba(6,18,22,.2) 62%, rgba(6,18,22,0) 78%); }
-      .og-text { position: absolute; left: 64px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
-      .og-place { font-family: 'Departure Mono', monospace; font-size: 18px; letter-spacing: .22em; text-transform: uppercase; color: rgba(244,236,216,.75); display: flex; align-items: center; gap: 12px; -webkit-font-smoothing: none; }
-      .og-pin { width: 12px; height: 12px; background: #d7263d; box-shadow: 3px 3px 0 #0b1c20; }
-      .og-name { font-family: 'Jersey 10', monospace; font-size: 150px; line-height: .84; text-shadow: 4px 4px 0 #0b1c20, 8px 8px 0 #d7263d; }
-      .og-role { font-family: 'Jersey 10', monospace; font-size: 48px; line-height: 1; color: #f2c230; text-shadow: 3px 3px 0 #0b1c20; }
-      .og-tag { font-family: system-ui, sans-serif; font-size: 26px; max-width: 560px; line-height: 1.35; }
-      .og-url { font-family: 'Departure Mono', monospace; font-size: 20px; color: rgba(244,236,216,.8); margin-top: 6px; -webkit-font-smoothing: none; }
+      /* The card over the shot: the title screen's own look, at a size that survives a thumbnail. */
+      .og-card { position: fixed; inset: 0; z-index: 5; pointer-events: none; color: #f4ecd8; text-align: center; --outline: 3px 0 0 #0b1c20, -3px 0 0 #0b1c20, 0 3px 0 #0b1c20, 0 -3px 0 #0b1c20, 3px 3px 0 #0b1c20; }
+      /* The words sit over the sky and the address along the bottom, so the city and the plane between them are left alone. */
+      .og-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,18,22,.82) 0%, rgba(6,18,22,.62) 30%, rgba(6,18,22,0) 56%, rgba(6,18,22,0) 74%, rgba(6,18,22,.8) 100%); }
+      .og-text { position: absolute; inset: 40px 0 0 0; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; }
+      .og-name { font-family: 'Jersey 10', monospace; font-size: 200px; line-height: .8; text-shadow: 4px 4px 0 #0b1c20, 8px 8px 0 #d7263d; }
+      .og-role { display: flex; align-items: center; gap: 22px; margin-top: 24px; font-family: 'Departure Mono', monospace; font-size: 24px; letter-spacing: .3em; text-indent: .3em; text-transform: uppercase; color: #f2c230; text-shadow: var(--outline); -webkit-font-smoothing: none; }
+      .og-role::before, .og-role::after { content: ''; width: 56px; height: 3px; background: currentColor; opacity: .7; }
+      .og-tag { margin-top: 16px; font-family: 'Departure Mono', monospace; font-size: 20px; line-height: 1.45; text-shadow: var(--outline); -webkit-font-smoothing: none; }
+      .og-url { position: absolute; left: 0; right: 0; bottom: 30px; font-family: 'Jersey 10', monospace; font-size: 46px; letter-spacing: .05em; text-shadow: var(--outline); }
+      .og-url::before { content: '> '; color: #f2c230; }
     </style>
   </head>
   <body>
@@ -21,11 +23,10 @@
     <div class="og-card">
       <div class="og-scrim"></div>
       <div class="og-text">
-        <p class="og-place" style="margin:0"><span class="og-pin"></span>Auckland, New Zealand</p>
         <h1 class="og-name" style="margin:0;font-weight:400">Richman Tan</h1>
-        <p class="og-role" style="margin:0">Software Developer · Sandfield</p>
-        <p class="og-tag" style="margin:0">Fly a little plane over real Auckland to find my projects and work.</p>
-        <p class="og-url" style="margin:0">richmantan.dev</p>
+        <p class="og-role" style="margin-bottom:0">Software Developer · Sandfield</p>
+        <p class="og-tag" style="margin-bottom:0">Fly a little plane over real Auckland to find my projects and work.</p>
+        <p class="og-url" style="margin:0">RICHMANTAN.DEV</p>
       </div>
     </div>
     <script type="module" src="./og.ts"></script>
