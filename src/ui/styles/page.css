@@ -406,7 +406,8 @@ footer a:focus-visible { outline-color: var(--kowhai); }
   @media screen and (prefers-reduced-motion: no-preference) {
     /* Leaving the top: the words sink more slowly than the page, and the plane flies off ahead. */
     .hero__in { animation: hero-sink 1ms linear both; animation-timeline: scroll(root); animation-range: 0 85vh; }
-    .hero__plane { animation: hero-away 1ms linear both; animation-timeline: scroll(root); animation-range: 0 70vh; }
+    /* The plane and its trail are one box: the box goes, on top of its bobbing, which goes by the clock. */
+    .hero__sky { animation: page-bob 2.4s steps(3) infinite alternate, hero-away 1ms linear both; animation-timeline: auto, scroll(root); animation-range: normal, 0 70vh; }
     /* The city parts as it goes: the further a layer, the more it hangs back. */
     .hero__layer { animation: hang-back 1ms linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
     .hero__layer--far { --hang: 46%; }
