@@ -14,7 +14,7 @@ export interface WorldDetail {
    * texture, wall and roof patterns. 0 turns it off.
    */
   near: number;
-  /** How many of the small things are drawn (trees, boats, parked cars), as a share of the full count. */
+  /** How many of the small things are drawn (trees, boats, cars on the roads), as a share of the full count. */
   props: number;
 }
 
@@ -22,12 +22,18 @@ export interface WorldDetail {
 export const FOG_FAR: Record<QualityTier, number> = { high: 3200, low: 2400 };
 
 /** How far from the camera each kind of close-up detail is drawn at `near` = 1, metres. */
-export const NEAR_RADIUS = { roads: 700, ground: 420, buildings: 500, bridge: 900, trees: 340, boats: 1000 } as const;
+export const NEAR_RADIUS = { roads: 700, ground: 420, buildings: 500, bridge: 900, trees: 340, boats: 1000, traffic: 700 } as const;
 
 /** The most trees drawn at once, at `props` = 1: the nearest ones. */
 export const TREE_CAP = 1600;
 /** The most moored boats drawn at once, at `props` = 1. */
 export const BOAT_CAP = 800;
+/**
+ * The most cars drawn on the roads at once. How many there are is `props` of the traffic within
+ * reach (as far as the road ribbons go); this is only room for them, with the motorway junction,
+ * the busiest place on the map, in mind.
+ */
+export const CAR_CAP = 720;
 
 /**
  * Level 0 is the tier's full detail. Each step down is cheaper: first a shorter draw distance and

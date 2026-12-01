@@ -31,11 +31,11 @@ import type { StopPlacement, WorldDetail, WorldScene, WorldStats } from '../app/
 import type { StopId } from '../content/types';
 import { GRID_STACK_SIZE, type WorldQuery } from '../shared/collision';
 import { CONTAINER, CONTAINER_COLOURS, yardAxis } from '../shared/landmarkSites';
-import { BOAT_CAP, FOG_FAR, NEAR_RADIUS, TREE_CAP } from '../shared/detail';
+import { BOAT_CAP, CAR_CAP, FOG_FAR, NEAR_RADIUS, TREE_CAP } from '../shared/detail';
 import type { MapMeta } from '../shared/mapFormat';
 import { GROUND } from '../shared/palette';
 import { type Look, pohutukawaBloom } from '../shared/timeOfDay';
-import { type Ambient, HULL_PAINT, MOORED_LENGTH, createAmbient, mooredBoatModels } from '../world/ambient';
+import { type Ambient, CAR_PAINT, HULL_PAINT, MOORED_LENGTH, carModel, createAmbient, mooredBoatModels } from '../world/ambient';
 import type { DetailOutput, LandImage } from '../world/buildDetail';
 import { STYLE_SIZE } from '../world/extrude';
 import { BOAT_KINDS, type PierMesh, berthHash } from '../world/harbour';
@@ -46,6 +46,7 @@ import { buildSkyDeck } from '../world/landmarks/skyDeck';
 import { buildSites } from '../world/landmarks/sites';
 import { buildSkyTower } from '../world/landmarks/skyTower';
 import { type NearSet, createNearSet, gatherIndices } from '../world/nearSet';
+import { CAR_SIZE, type TrafficField, placeTraffic } from '../world/traffic';
 import type { RibbonMesh } from '../world/ribbons';
 import { INSTANCE_SIZE, POHUTUKAWA, SPECIES, type TreeField, gatherTrees, treeShape } from '../world/trees';
 import { Beacons } from './beacons';
@@ -135,6 +136,8 @@ export class WorldSceneImpl implements WorldScene {
     kinds: { mesh: InstancedMesh; scratch: Float32Array }[];
     at: { x: number; z: number; cap: number } | null;
   } | null = null;
+  /** Cars on the main roads: one instanced mesh, refilled every frame with the ones near the camera. */
+  private traffic: { field: TrafficField; mesh: InstancedMesh; scratch: Float32Array; paints: Color[]; fade: number } | null = null;
   private landmarkMaterial: ShaderMaterial;
   private shoreLod = 1;
   private bridgeDetail: Mesh;
@@ -322,6 +325,7 @@ export class WorldSceneImpl implements WorldScene {
       d.trees ? this.installTrees(d.trees) : undefined,
       d.piers ? this.installPiers(d.piers) : undefined,
       d.boats ? this.installBoats(d.boats) : undefined,
+      d.traffic ? this.installTraffic(d.traffic) : undefined,
     ]);
   }
 
@@ -336,6 +340,35 @@ export class WorldSceneImpl implements WorldScene {
     mesh.name = 'piers';
     this.disposables.push(geometry);
     this.scene.add(mesh);
+  }
+
+  /** Traffic: room for every car that may be drawn at once. */
+  private async installTraffic(field: TrafficField): Promise<void> {
+    if (this.disposed || field.carCount === 0) return;
+    const material = createAmbientMaterial(this.shared);
+    const geometry = carModel();
+    const mesh = new InstancedMesh(geometry, material, CAR_CAP);
+    mesh.name = 'traffic';
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    // The cars move every frame; culling by a stale bounding sphere would make them blink out.
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    // Display colours, as written: the ambient shader does no colour conversion.
+    const paints = CAR_PAINT.map((hex) => {
+      const v = parseInt(hex.slice(1), 16);
+      return new Color().setRGB(((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255);
+    });
+    // Every instance needs a colour before the first draw, so the attribute exists when the shader is compiled.
+    mesh.setColorAt(0, paints[0]);
+    mesh.instanceColor?.setUsage(DynamicDrawUsage);
+    this.disposables.push(geometry, material, mesh);
+    await this.renderer.compileAsync(mesh, new PerspectiveCamera(60, 16 / 9, 0.5, 3500), this.scene);
+    if (this.disposed) return;
+    this.scene.add(mesh);
+    // A car turns to its heading and then tips to the slope of its road.
+    this.dummy.rotation.order = 'YXZ';
+    this.traffic = { field, mesh, scratch: new Float32Array(CAR_CAP * CAR_SIZE), paints, fade: 0 };
   }
 
   /** Moored boats: room for every boat that may be drawn at once, of either kind. */
@@ -565,6 +598,39 @@ export class WorldSceneImpl implements WorldScene {
         });
         b.at = { x: cp.x, z: cp.z, cap };
       }
+    }
+    // Traffic: wherever each car near the camera has got to by now.
+    if (this.traffic) {
+      const t = this.traffic;
+      t.fade = Math.min(1, t.fade + dt / 0.9);
+      const a = t.scratch;
+      const n = placeTraffic(t.field, time, cp.x, cp.z, NEAR_RADIUS.traffic * this.near, this.props, CAR_CAP, a);
+      for (let i = 0; i < n; i++) {
+        const o = i * CAR_SIZE;
+        const look = a[o + 6];
+        const size = a[o + 5] * t.fade;
+        this.dummy.position.set(a[o], a[o + 1], a[o + 2]);
+        this.dummy.rotation.set(a[o + 4], -a[o + 3], 0);
+        // One in six is a van: taller and a little longer. The rest differ a little in length.
+        const van = (look >> 3) % 6 === 0;
+        this.dummy.scale.set(size, size * (van ? 1.4 : 1), size * (van ? 1.12 : 0.9 + ((look >> 6) & 3) * 0.05));
+        this.dummy.updateMatrix();
+        t.mesh.setMatrixAt(i, this.dummy.matrix);
+        t.mesh.setColorAt(i, t.paints[look % t.paints.length]);
+      }
+      t.mesh.count = n;
+      t.mesh.visible = n > 0;
+      if (n > 0) {
+        t.mesh.instanceMatrix.clearUpdateRanges();
+        t.mesh.instanceMatrix.addUpdateRange(0, n * 16);
+        t.mesh.instanceMatrix.needsUpdate = true;
+        if (t.mesh.instanceColor) {
+          t.mesh.instanceColor.clearUpdateRanges();
+          t.mesh.instanceColor.addUpdateRange(0, n * 3);
+          t.mesh.instanceColor.needsUpdate = true;
+        }
+      }
+      this.dummy.rotation.set(0, 0, 0);
     }
     // Wall and roof detail reaches as far as the detail level allows.
     this.buildingMaterial.uniforms.uNearB.value = NEAR_RADIUS.buildings * this.near;

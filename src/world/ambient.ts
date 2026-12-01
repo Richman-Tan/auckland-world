@@ -66,7 +66,12 @@ export function mooredBoatModels() {
   return [model(YACHT_PARTS), model(LAUNCH_PARTS)];
 }
 
-const CAR_PAINT = ['#e9efe6', '#c9c2b4', '#2a9d8f', '#d7263d', '#3a3d42', '#f2c230', '#6f8a94', '#8b6a55'] as const;
+export const CAR_PAINT = ['#e9efe6', '#c9c2b4', '#2a9d8f', '#d7263d', '#3a3d42', '#f2c230', '#6f8a94', '#8b6a55'] as const;
+
+/** The car, ready to be instanced: bonnet along -z, wheels on y = 0, painted by its instance colour. */
+export function carModel() {
+  return model(CAR);
+}
 
 function model(parts: readonly Part[]) {
   const g = mergeBoxes(

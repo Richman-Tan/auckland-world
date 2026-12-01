@@ -370,7 +370,11 @@ describe('close-up detail on the fake map', () => {
     expect(m.indices.length).toBeGreaterThan(1000);
     expect(m.positions.length / 3).toBe(m.along.length);
     expect(m.info.length).toBe(m.along.length * 4);
-    expect(detailTransferables(out)).toHaveLength(7);
+    // The traffic is laid out from the same file: its lanes come with the ribbons.
+    expect(out.traffic).toBeDefined();
+    expect(out.traffic!.laneCount).toBeGreaterThan(0);
+    // The ribbons' seven buffers and the traffic's six.
+    expect(detailTransferables(out)).toHaveLength(13);
     // On the ground, as the high tier draws it.
     for (let v = 0; v < m.along.length; v += 11) {
       const gap = m.positions[v * 3 + 1] - sampleTerrainMesh(terrain, m.positions[v * 3], m.positions[v * 3 + 2], 1);

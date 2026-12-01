@@ -18,7 +18,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 - **Read.** Each stop opens a paged briefing beside its landmark. Every stop, page and room has its own link, and the browser's Back button works.
 - **Land.** At the Sky Tower you can walk around the Sky Deck, where screens play short clips of each project.
 - **Talk.** The stop on the Harbour Bridge is a chat: scripted answers for the suggested questions, Claude for anything you type, grounded only in the site's own content.
-- **Watch the city.** The light follows the real time of day in Auckland. At night the windows come on and the Sky Tower is floodlit. Ferries cross the harbour and traffic runs over the bridge.
+- **Watch the city.** The light follows the real time of day in Auckland. At night the windows come on and the Sky Tower is floodlit. Ferries cross the harbour, and there is traffic on the motorways, the main streets and the bridge.
 - **Wait well.** The title is on screen before any script runs, and while the map loads a blueprint of the skyline goes up with it.
 - **Or skip all of it.** [`/page/`](https://richmantan.dev/page/) is the same content as one static page with no JavaScript, and it is where you land without WebGL.
 
@@ -36,7 +36,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 <td><img src="docs/screenshots/night-harbour.jpg" alt="Westhaven marina at night under the stars, with the Harbour Bridge floodlit along its length"><br><sub>The marina at night, the bridge floodlit behind it.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/night.jpg" alt="The city at night: lit windows, a floodlit Sky Tower and stars"><br><sub>Night, on the real Auckland clock or with <code>?time=night</code>.</sub></td>
+<td><img src="docs/screenshots/night.jpg" alt="The city at night from over Newton: lit windows, a floodlit Sky Tower, stars, and head and tail lights on the motorway junction"><br><sub>Night, on the real Auckland clock or with <code>?time=night</code>.</sub></td>
 <td><img src="docs/screenshots/dusk-chat.jpg" alt="The chat panel at dusk, with traffic crossing the Harbour Bridge"><br><sub>The chat on the Harbour Bridge at dusk, with traffic on the deck.</sub></td>
 </tr>
 <tr>
@@ -152,6 +152,7 @@ Beside the place name the title shows the time in Auckland and the part of the d
 - **Time of day** (`src/shared/timeOfDay.ts`). The sky, the three steps of light, fog, water, window lights and stars all come from one `Look`, blended between keyframes on a solar clock where 6 is sunrise, 12 noon and 18 sunset. On Auto the real wall-clock time in Auckland is mapped onto that clock using the day's sunrise and sunset, so it is light at 8 pm in December and dark by 6 in June. The settings can pin Morning, Afternoon, Dusk or Night, and `?time=` takes a solar hour or one of those names. Afternoon is the look the site was first drawn in, and a test holds it to those colours.
 - **At night** about half of each tower's windows are lit, the Sky Tower's pod and mast are floodlit (faces marked with `ALPHA_FLOOD` or `ALPHA_WINDOW` in `src/world/landmarks/builder.ts`), the Sky Deck is lit from inside, and traffic shows head and tail lights.
 - **Ambient traffic** (`src/world/ambient.ts`, paths in `src/shared/ambientPaths.ts`): ferries on the Devonport and Bayswater runs, a boat that passes under the Harbour Bridge's main span, and cars on the bridge keeping left. Two instanced meshes, so two draw calls. A ferry route is only used if every point along it is over water on the loaded map, which is why the synthetic map gets no boats sailing over land. None of it can be hit.
+- **Traffic on the roads** (`src/world/traffic.ts`): about 4,800 cars on the motorways, their ramps and the main streets, keeping left. See below.
 - **Sound** (`src/audio/index.ts`) is off until switched on, from the HUD or the settings. It is synthesised with Web Audio (an engine note and wind that follow the airspeed, a room hum on the Sky Deck, a few short cues), so there are no audio files; the module is its own chunk, fetched on first use.
 - `dev/world.html?map=real&view=bridge&time=18` previews any hour; `[` and `]` scrub half an hour at a time.
 
@@ -166,6 +167,19 @@ From the air the roads are paint in the ground image, at three metres a pixel. N
 - **No sparkle.** A painted line is drawn by how much of a pixel it covers and is dropped once a pixel is wider than a marking can survive; every repeating pattern fades to its average first.
 
 The detail ladder (`src/shared/detail.ts`) carries two more numbers for all of this, `near` (how far the close-up detail reaches) and `props` (how many small things are drawn). The low tier starts with a shorter reach and no service lanes; the last rung turns close-up detail off.
+
+### Traffic
+
+<img src="docs/screenshots/traffic.jpg" alt="Flying along the motorway at St Marys Bay: cars in their lanes on both carriageways, the marina on the left and the city ahead" width="720">
+
+Cars drive the motorways, their ramps and the main streets (tertiary roads and up), from the same `roads.bin` the ribbons are drawn from. No new data, one more draw call.
+
+- **Roads are joined up first.** The map's roads come as about 2,650 short ways that carry traffic. `roadChains` joins them end to end into 648 chains wherever a road of the same class carries more or less straight on (at a fork, the straighter branch), so a car drives a whole carriageway, 5.5 km at the longest, rather than vanishing every few hundred metres. A two-way road may be taken in either direction; a one-way never backwards.
+- **Lanes.** Each chain gives a line of stations for every traffic lane, midway between the lane lines the ribbon paints (`laneAcross`), at the ribbon's own height from kerb to kerb, so cars sit on the road even where it is cut into a slope. On a two-way road the lanes left of the centre line run with the chain and the ones right of it run back: New Zealand drives on the left. Where a road widens, the extra lane starts there. 513 km of lanes in all.
+- **Cars are not simulated.** Each has a place along its lane at time zero, and every car in a lane goes at that lane's speed (about 90 km/h on the motorway, 45 on a main street, a little different in each lane), so they never catch each other and where a car is at any moment is one multiplication (`placeTraffic`). Gaps average 62 m a lane on the motorway and up to 170 m on a tertiary street, and no car is ever closer than two fifths of that to the one in front. At a lane's end a car shrinks away, and the next grows in at the start.
+- **Only the near ones are drawn**: those within 700 m, which is as far as the road ribbons go, as one instanced mesh of the bridge's car model (one in six stretched into a van), with room for 720. The motorway junction, the busiest place on the map, has about 560 in reach, and nowhere has more than about 620. The detail ladder thins them by rank, so the same cars stay as there get to be fewer, and the last rung turns them off.
+- **At night** they have headlights and tail lights, like the cars on the bridge.
+- **Tests** (`tests/traffic.test.ts`) hold the joining rules, the side of the road, the spacing, that a lane lies on the ribbon drawn for it, and that there is room to draw every car in reach anywhere on the real map. Placing a frame's cars takes about a tenth of a millisecond at the junction. Like the ferries, none of it can be hit.
 
 ### The ground up close
 
@@ -239,7 +253,7 @@ One mesh of about ninety coloured boxes (`src/flight/plane.ts`), and one draw ca
 - **Settings** live in the pause menu (Esc) and are kept in `localStorage` (`aw:settings:v1`, `src/app/settings.ts`): graphics (Auto, Sharp, Fast), time of day, sound, which way W or stick-up pitches, and reduced motion.
 - **Two kinds of quality.** The tier (`high` or `low`) decides what is loaded: the ground texture, and whether small buildings are built. It is picked once per visit from `?quality=`, else a pinned graphics setting, else the device (touch or four cores and under means low). Detail is adjusted while running, on a ladder in `src/shared/detail.ts`: first a shorter draw distance, then coarser 3D pixels. The HUD keeps its size throughout, because only the canvas changes scale.
 - **The governor** (`src/app/governor.ts`) drives that ladder when graphics is Auto. It steps down after about three seconds under 45 fps, tries stepping back up after twelve clean seconds, settles on the lower level if that brings the stutter back, and gives the detail back entirely if lowering it made frames no faster (a 30 Hz power-saving mode, say). `window.__aw.info().detail` shows the level.
-- **Budgets.** At most 60 draw calls and 700,000 triangles in view (today about 45 and 570,000 in the heaviest views, over the suburbs; terrain that lies wholly under the sea is not drawn), a 250 KB gzip ceiling on the title page's JavaScript with no three.js in it, and 3 MB of map data. `npm run check:bundle` and `npm run map:check` enforce the last two.
+- **Budgets.** At most 60 draw calls and 700,000 triangles in view (today about 50 and 570,000 in the heaviest views, over the suburbs; terrain that lies wholly under the sea is not drawn), a 250 KB gzip ceiling on the title page's JavaScript with no three.js in it, and 3 MB of map data. `npm run check:bundle` and `npm run map:check` enforce the last two.
 - **Reduced motion** (the device preference, or the setting): the title backdrop and the briefing camera hold still, the view does not roll with the bank, and "Fly me there" cuts to the stop instead of time-warping across the city.
 - **Idle.** Under the pause menu the scene is drawn twice and then left alone until something changes.
 - **Touch.** The stick and buttons show only while flying or walking, each action in the approach prompt is its own button, and MENU (top left) opens the pause menu and settings, which have no other way in without a keyboard. The touch layout is driven by `(pointer: coarse)` media queries, so a narrow desktop window does not show it.

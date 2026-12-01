@@ -8,6 +8,7 @@ import type { QualityTier } from '../shared/detail';
 import { inflateIfGzip } from './buildWorld';
 import { type PierMesh, boatField, buildPierMesh } from './harbour';
 import { type RibbonMesh, bridgeStrips, buildRibbons, ribbonTransferables } from './ribbons';
+import { type TrafficField, buildTraffic, trafficTransferables } from './traffic';
 import { type TreeField, scatterTrees, treeTransferables } from './trees';
 import { sampleTerrainMesh } from './terrainMesh';
 
@@ -37,6 +38,8 @@ export interface LandImage {
 
 export interface DetailOutput {
   ribbons?: RibbonMesh;
+  /** The lanes of the main roads and the cars on them. */
+  traffic?: TrafficField;
   land?: LandImage;
   /** Trees, stood wherever the land grid says there is canopy. */
   trees?: TreeField;
@@ -57,6 +60,7 @@ export async function buildDetail(input: DetailInput): Promise<DetailOutput> {
       minClass: input.quality === 'low' ? 1 : 0,
       strips: input.bridge ? bridgeStrips(input.bridge) : [],
     });
+    out.traffic = buildTraffic(roads, heightAt, input.bounds);
   }
   if (input.land) {
     const grid = decodeLand(await inflateIfGzip(input.land));
@@ -73,6 +77,7 @@ export async function buildDetail(input: DetailInput): Promise<DetailOutput> {
 
 export function detailTransferables(out: DetailOutput): ArrayBuffer[] {
   const list = out.ribbons ? ribbonTransferables(out.ribbons) : [];
+  if (out.traffic) list.push(...trafficTransferables(out.traffic));
   if (out.land) list.push(out.land.pixels.buffer as ArrayBuffer);
   if (out.trees) list.push(...treeTransferables(out.trees));
   if (out.piers) list.push(out.piers.positions.buffer as ArrayBuffer, out.piers.colors.buffer as ArrayBuffer);
