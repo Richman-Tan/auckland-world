@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { content } from '../src/content/index';
 import { EMAIL, SITE_URL } from '../src/content/links';
-import { homeFallbackHtml, inlineHtml, jsonLdScript, renderPageHtml, structuredData } from '../src/content/renderHtml';
+import { PLANE_ART, PLANE_PAINT, planeRects } from '../src/content/planeArt';
+import { blockHtml, homeFallbackHtml, inlineHtml, jsonLdScript, renderPageHtml, structuredData } from '../src/content/renderHtml';
 import type { SiteContent } from '../src/content/types';
 
 const file = (path: string) => readFileSync(resolve(import.meta.dirname, '..', path), 'utf8');
@@ -24,6 +25,105 @@ describe('renderPageHtml', () => {
   });
   it('has no script tag', () => {
     expect(html).not.toMatch(/<script/i);
+  });
+
+  it('gives the route as a numbered strip: one link a stop, in order, with its place', () => {
+    const route = html.slice(html.indexOf('<nav class="route"'), html.indexOf('</nav>'));
+    const links = [...route.matchAll(/<a href="#([a-z]+)"><span class="route__no" aria-hidden="true">(\d\d)<\/span><span class="route__label">([^<]+)<\/span><span class="route__place">([^<]+)<\/span><\/a>/g)];
+    expect(links.map((m) => m[1])).toEqual(content.stops.map((s) => s.id));
+    expect(links.map((m) => m[2])).toEqual(content.stops.map((_, i) => String(i + 1).padStart(2, '0')));
+    expect(links.map((m) => m[3])).toEqual(content.stops.map((s) => s.label));
+    // The numbers are decoration: a screen reader hears the names.
+    expect(route).toContain('<ol>');
+    // And each leg carries the same number beside its heading.
+    content.stops.forEach((s, i) => {
+      const leg = html.slice(html.indexOf(`<section id="${s.id}"`));
+      expect(leg.slice(0, 400)).toContain(`<p class="leg__no" aria-hidden="true">${String(i + 1).padStart(2, '0')}</p>`);
+      expect(leg.slice(0, 600)).toContain(`<p class="leg__place">${s.place}</p>`);
+    });
+  });
+
+  it('opens each entry with its picture, and shows any more pictures side by side', () => {
+    for (const s of content.stops) {
+      for (const p of s.briefing) {
+        const start = html.indexOf(`<article id="${s.id}-${p.id}"`);
+        const entry = html.slice(start, html.indexOf('</article>', start));
+        const media = p.blocks.filter((b) => b.type === 'media');
+        expect(entry.match(/<img /g) ?? []).toHaveLength(media.length);
+        if (media.length === 0) {
+          expect(entry).not.toContain('<figure');
+          continue;
+        }
+        // The first picture comes before the title; the rest come after the writing, in one gallery.
+        expect(entry.indexOf('<figure class="shot">')).toBeLessThan(entry.indexOf('<h3 '));
+        expect(entry.match(/class="gallery__item"/g) ?? []).toHaveLength(media.length - 1);
+        if (media.length > 1) expect(entry.indexOf('class="gallery"')).toBeGreaterThan(entry.indexOf('<h3 '));
+        // Every picture keeps its description and its size, so nothing jumps as it loads.
+        for (const img of entry.match(/<img [^>]+>/g) ?? []) {
+          expect(img).toMatch(/ alt="[^"]{10,}"/);
+          expect(img).toMatch(/ width="\d+" height="\d+"/);
+        }
+      }
+    }
+    // Only the very first picture on the page is fetched at once; the rest wait until they are near.
+    expect(html.match(/loading="eager"/g)).toHaveLength(1);
+  });
+
+  it('pulls the headline figures out as figures, and only ones the writing also gives', () => {
+    let seen = 0;
+    for (const s of content.stops) {
+      for (const p of s.briefing) {
+        const start = html.indexOf(`<article id="${s.id}-${p.id}"`);
+        const entry = html.slice(start, html.indexOf('</article>', start));
+        if (!p.stats?.length) {
+          expect(entry).not.toContain('class="stats"');
+          continue;
+        }
+        const written = p.blocks.map((b) => (b.type === 'text' ? b.text : b.type === 'list' ? b.items.join(' ') : '')).join(' ');
+        for (const stat of p.stats) {
+          expect(entry).toContain(`<dt>${stat.label}</dt><dd>${stat.value}</dd>`);
+          // The number is in the entry's own words too (the site's own figure is on its loading screen).
+          if (p.id !== 'this-site') expect(written, `${p.id}: ${stat.value}`).toContain(stat.value);
+          seen++;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThanOrEqual(7);
+    // Work that belongs to an employer's team carries no figures at all.
+    expect(content.stops.find((s) => s.id === 'work')?.briefing.find((p) => p.id === 'sandfield')?.stats).toBeUndefined();
+  });
+
+  it('marks a line that is all bold as a question, and nothing else', () => {
+    expect(blockHtml({ type: 'text', text: '**Who are you?**' })).toBe('<p class="q"><strong>Who are you?</strong></p>');
+    expect(blockHtml({ type: 'text', text: 'I am **me**.' })).toBe('<p>I am <strong>me</strong>.</p>');
+    expect(blockHtml({ type: 'text', text: '**One** and **two**' })).toBe('<p><strong>One</strong> and <strong>two</strong></p>');
+  });
+
+  it('flies the icon\'s own plane across the header, as decoration', () => {
+    expect(html).toContain(`<div class="hero__sky" aria-hidden="true"><svg class="hero__plane" viewBox="0 0 16 16" shape-rendering="crispEdges" focusable="false">${planeRects()}</svg></div>`);
+    // The drawing: sixteen rows of sixteen, every letter a known paint, and the icon file is the same plane.
+    expect(PLANE_ART).toHaveLength(16);
+    for (const row of PLANE_ART) {
+      expect(row).toHaveLength(16);
+      for (const ch of row) expect(ch === '.' || ch in PLANE_PAINT).toBe(true);
+    }
+    expect(file('public/favicon.svg')).toContain(planeRects());
+    // Nothing touches the edge of the tile.
+    expect(PLANE_ART[0] + PLANE_ART[15]).toBe('.'.repeat(32));
+    for (const row of PLANE_ART) expect(row[0] + row[15]).toBe('..');
+  });
+
+  it('is styled with no script and no outside address, and has rules for print and for reduced motion', () => {
+    const css = file('src/ui/styles/page.css');
+    expect(css).not.toMatch(/url\(\s*['"]?https?:/);
+    expect(css).toContain('@media print');
+    expect(css).toContain('prefers-reduced-motion');
+    // The strip of legs stays on screen, and each leg's name stays beside its entries.
+    expect(css).toMatch(/\.route \{[^}]*position: sticky/);
+    expect(css).toMatch(/\.leg__head \{[^}]*position: sticky/);
+    // Every stop the page can mark as the one jumped to is a real stop.
+    for (const [, id] of css.matchAll(/:has\(#([a-z]+):target\)/g)) expect(content.stops.map((s) => s.id)).toContain(id);
+    expect([...css.matchAll(/:has\(#([a-z]+):target\)/g)]).toHaveLength(content.stops.length);
   });
   it('escapes everything and allows only bold and safe links', () => {
     expect(inlineHtml('<img src=x onerror=1> & "q"')).toBe('&lt;img src=x onerror=1&gt; &amp; &quot;q&quot;');

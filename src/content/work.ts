@@ -38,6 +38,7 @@ export const workPages: Page[] = [
     title: 'Fetch TCG Ltd.',
     subtitle: 'Software Engineering Intern',
     period: 'Nov 2024 – Feb 2025',
+    stats: [{ value: '1,000+', label: 'registered users on the store' }],
     blocks: [
       {
         type: 'list',

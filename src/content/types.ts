@@ -40,12 +40,20 @@ export type Block =
   | { type: 'media'; media: Media }
   | { type: 'links'; links: Link[] };
 
+/** A figure worth pulling out of the text: the number, and what it counts. */
+export interface Stat {
+  value: string;
+  label: string;
+}
+
 export interface Page {
   id: string;
   kicker?: string;
   title: string;
   subtitle?: string;
   period?: string;
+  /** Headline figures, shown large on the read-as-page view. Only ones the text below also states. */
+  stats?: Stat[];
   blocks: Block[];
 }
 

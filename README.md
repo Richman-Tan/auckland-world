@@ -118,7 +118,7 @@ Set `ANTHROPIC_API_KEY` in the Vercel project for the AI chat; without it the ch
 - `src/room/` the Sky Deck: layout and hotspots, walking, and the runtime (screens, signs, first-person camera); the room's mesh is `src/world/landmarks/skyDeck.ts`
 - `src/chat/` bridge chat: scripted matching, the AI backend (`remote.ts`), the `/api/chat` handler and its system prompt
 - `api/chat.ts` Vercel Node.js function for the AI chat; `api/_site.ts` is its generated prompt (`npm run chat:site`)
-- `scripts/icon/build.ts` the site icon (the initials in the title's style, on a 16 x 16 grid); `npm run icon` rewrites `public/favicon.svg` and the two PNGs
+- `scripts/icon/build.ts` the site icon (the little red plane from the side on a teal tile, drawn by hand on a 16 x 16 grid in `src/content/planeArt.ts`); `npm run icon` rewrites `public/favicon.svg` and the two PNGs
 - `src/content/` everything the site says (one source for the 3D view, `/page/` and the chat prompt), and `rules.ts`, what it never says
 - `src/shared/` binary map formats, collision, the Harbour Bridge's shape (`bridge.ts`, read by its model, its colliders and its traffic alike), palette, time of day, detail ladder and ambient paths (pure; shared by the pipeline, the runtime and the tests)
 - `scripts/` map pipeline (fetch, build, check), the synthetic map generator, and the public CV build (`scripts/cv/`)
@@ -257,6 +257,21 @@ One mesh of about ninety coloured boxes (`src/flight/plane.ts`), and one draw ca
 - **Reduced motion** (the device preference, or the setting): the title backdrop and the briefing camera hold still, the view does not roll with the bank, and "Fly me there" cuts to the stop instead of time-warping across the city.
 - **Idle.** Under the pause menu the scene is drawn twice and then left alone until something changes.
 - **Touch.** The stick and buttons show only while flying or walking, each action in the approach prompt is its own button, and MENU (top left) opens the pause menu and settings, which have no other way in without a keyboard. The touch layout is driven by `(pointer: coarse)` media queries, so a narrow desktop window does not show it.
+
+### The page version
+
+<img src="docs/screenshots/page-leg.jpg" alt="The page version part way down: the strip of five numbered stops along the top, 01 Projects pinned on the left, and a project on the right with its screenshot, the figures 449 and 13 set large, and highlighted points" width="720">
+
+[`/page/`](https://richmantan.dev/page/) is everything the flight says, as one page with no JavaScript at all (`renderPageHtml` in `src/content/renderHtml.ts`, written into `page/index.html` at build time; `src/ui/styles/page.css`). It is laid out as the flight's log:
+
+- **A hero** with the name set as large as it will go, the role, the pitch and the links, and the icon's own plane crossing it.
+- **The route** as a strip of the five stops, numbered, that stays at the top of the screen. The stop last jumped to is marked, by `:has(:target)` rather than a script.
+- **One leg a stop.** Its number, name and place stay pinned on the left while its entries scroll past on the right; on a narrow screen they sit above instead.
+- **Projects are case studies**: the screenshot first, then what it is and when, the headline figures set large (`stats` on a page of content: only numbers the writing below also states, which a test checks), the writing with its bold phrases highlighted for a reader who skims, any more pictures side by side, the tech as chips and the links as buttons.
+- **Work and study run down a timeline**, the contact stop is a call to action, and the hobbies are a handful of stickers.
+- It prints as a plain document, and holds still for anyone who asks for reduced motion.
+
+The layout came from looking at how award-listed portfolios present the same kind of information: a numbered index that stays in reach, a fact row and big figures under each piece of work, the picture before the words.
 
 ### Search and sharing
 

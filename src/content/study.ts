@@ -34,6 +34,7 @@ export const studyPages: Page[] = [
     title: 'SESA',
     subtitle: 'Treasurer, previously Social Events Lead',
     period: 'Social Events Lead 2024–2025 · Treasurer 2026–present',
+    stats: [{ value: '4', label: 'coordinators I led as Social Events Lead' }],
     blocks: [
       {
         type: 'text',

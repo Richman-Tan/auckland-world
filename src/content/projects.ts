@@ -9,6 +9,10 @@ export const projectPages: Page[] = [
     title: 'DementiaGuide AI',
     subtitle: 'An iOS care assistant with a talking 3D avatar',
     period: '2026',
+    stats: [
+      { value: '449', label: 'curated passages behind every answer' },
+      { value: '13', label: 'sources in the systematic review' },
+    ],
     blocks: [
       {
         type: 'text',
@@ -36,6 +40,7 @@ export const projectPages: Page[] = [
     title: 'WIE Academy',
     subtitle: 'A gamified engineering-pathways platform',
     period: 'Aug – Oct 2026',
+    stats: [{ value: '8', label: 'in the team, with me as Scrum Master' }],
     blocks: [
       {
         type: 'text',
@@ -58,6 +63,7 @@ export const projectPages: Page[] = [
     title: 'Chudvents',
     subtitle: 'Club event discovery with a friends system',
     period: 'Mar – May 2026',
+    stats: [{ value: '9', label: 'in the team' }],
     blocks: [
       {
         type: 'text',
@@ -72,6 +78,7 @@ export const projectPages: Page[] = [
     kicker: 'WDCC',
     title: 'Virtual Patient Simulator',
     subtitle: 'Media pipeline and scenario authoring for medical teaching',
+    stats: [{ value: '4,000+', label: 'students served by the image pipeline' }],
     blocks: [
       {
         type: 'text',
@@ -96,6 +103,7 @@ export const projectPages: Page[] = [
     kicker: 'You are standing in it',
     title: 'This site',
     subtitle: 'A small plane over real central Auckland',
+    stats: [{ value: '33,000', label: 'or so real buildings, from OpenStreetMap' }],
     blocks: [
       {
         type: 'text',
