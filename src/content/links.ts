@@ -38,3 +38,8 @@ export const DEMENTIAGUIDE_REPO = 'https://github.com/Richman-Tan/DementiaGuideA
 export const VPS_REPO = 'https://github.com/UoaWDCC/VPS';
 export const VPS_LIVE = 'https://wdcc-vps.fly.dev';
 export const SESA_SITE = 'https://sesa.org.nz/';
+
+/** Hollowtide and the scene it is ported from: all three answered 200 on 2026-12-02. */
+export const HOLLOWTIDE_LIVE = 'https://richman-tan.github.io/hollowtide/';
+export const HOLLOWTIDE_REPO = 'https://github.com/Richman-Tan/hollowtide';
+export const ABYSSAL_GARDEN_REPO = 'https://github.com/Noniv/abyssal-garden';

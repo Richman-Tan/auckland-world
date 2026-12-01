@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { content } from '../src/content/index';
 import { SANDFIELD_DENY } from '../src/content/rules';
@@ -110,7 +112,7 @@ describe('stops', () => {
   });
   it('covers the required projects and work entries', () => {
     const ids = (id: string) => content.stops.find((s) => s.id === id)!.briefing.map((p) => p.id);
-    expect(ids('projects')).toEqual(expect.arrayContaining(['dementiaguide', 'wie-academy', 'chudvents', 'vps', 'this-site']));
+    expect(ids('projects')).toEqual(expect.arrayContaining(['dementiaguide', 'wie-academy', 'hollowtide', 'chudvents', 'vps', 'this-site']));
     expect(ids('work')).toEqual(['sandfield', 'fetch-tcg']);
     expect(ids('study')).toEqual(expect.arrayContaining(['degree', 'sesa', 'wdcc']));
   });
@@ -124,6 +126,21 @@ describe('media and chat', () => {
       expect(b.media.width).toBeGreaterThan(0);
       expect(b.media.height).toBeGreaterThan(0);
       expect(b.media.src).toMatch(/\.webp$/);
+    }
+  });
+  it('ships every picture it names, at the size it says', () => {
+    for (const b of allBlocks()) {
+      if (b.type !== 'media') continue;
+      const file = readFileSync(resolve(import.meta.dirname, '../public', `.${b.media.src}`));
+      // A WebP's own header: VP8X carries the canvas size, VP8 (lossy) the frame size.
+      const kind = file.toString('ascii', 12, 16);
+      const size =
+        kind === 'VP8X'
+          ? [1 + file.readUIntLE(24, 3), 1 + file.readUIntLE(27, 3)]
+          : kind === 'VP8 '
+            ? [file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff]
+            : [1 + (file.readUInt32LE(21) & 0x3fff), 1 + ((file.readUInt32LE(21) >> 14) & 0x3fff)];
+      expect(size, b.media.src).toEqual([b.media.width, b.media.height]);
     }
   });
   it('has 4 to 6 quick answers, all on the page', () => {

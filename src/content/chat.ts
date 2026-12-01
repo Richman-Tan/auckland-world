@@ -3,7 +3,7 @@
  * study.ts, offclock.ts); nothing here is new information. Topics marked quick are also the
  * "Quick answers" on the read-as-page view.
  */
-import { DEMENTIAGUIDE_REPO, EMAIL, GITHUB, LINKEDIN } from './links';
+import { ABYSSAL_GARDEN_REPO, DEMENTIAGUIDE_REPO, EMAIL, GITHUB, HOLLOWTIDE_LIVE, LINKEDIN } from './links';
 import type { ChatScript, ChatTopic } from './types';
 
 export const chatTopics: ChatTopic[] = [
@@ -41,10 +41,10 @@ export const chatTopics: ChatTopic[] = [
     answer: [
       {
         type: 'text',
-        text: 'My favourite is DementiaGuide AI, an iOS care assistant with a talking 3D avatar and answers grounded in curated sources. I was also Scrum Master for a team of 8 building a gamified engineering-pathways platform, and built the media pipeline and authoring tools for a medical teaching simulator. Fly to the Sky Tower for the full list.',
+        text: 'My favourite is DementiaGuide AI, an iOS care assistant with a talking 3D avatar and answers grounded in curated sources. I was also Scrum Master for a team of 8 building a gamified engineering-pathways platform, and built the media pipeline and authoring tools for a medical teaching simulator. On my own time I made Hollowtide, an underwater world in WebGPU that fits in one HTML file. Fly to the Sky Tower for the full list.',
       },
     ],
-    followUps: ['dementiaguide', 'wie'],
+    followUps: ['dementiaguide', 'wie', 'hollowtide'],
   },
   {
     id: 'fun',
@@ -136,6 +136,18 @@ export const chatTopics: ChatTopic[] = [
       },
     ],
     followUps: ['built', 'reach'],
+  },
+  {
+    id: 'hollowtide',
+    prompt: 'What is Hollowtide?',
+    keywords: ['hollowtide', 'hollow tide', 'underwater', 'webgpu', 'webgpu project', 'ocean', 'whale', 'swim', 'diving', 'kelp', 'graphics'],
+    answer: [
+      {
+        type: 'text',
+        text: `An underwater world you swim through in the browser, drawn with **WebGPU** with no engine and no asset files: the whole page is **one HTML file**. The world's design is ported from [Abyssal Garden](${ABYSSAL_GARDEN_REPO}) by Noniv, and on top I added a swimmer with a body, three lights, turtles, jellyfish, a humpback whale and a logbook of 16 sights. You can [swim in it](${HOLLOWTIDE_LIVE}) in a current Chrome, Edge or Safari.`,
+      },
+    ],
+    followUps: ['site', 'stack'],
   },
   {
     id: 'site',

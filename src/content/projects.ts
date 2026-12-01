@@ -1,5 +1,5 @@
 /** Sky Tower stop: the things I have built. Source of truth for facts is the CV. */
-import { DEMENTIAGUIDE_REPO, VPS_LIVE, VPS_REPO } from './links';
+import { ABYSSAL_GARDEN_REPO, DEMENTIAGUIDE_REPO, HOLLOWTIDE_LIVE, HOLLOWTIDE_REPO, VPS_LIVE, VPS_REPO } from './links';
 import type { Page } from './types';
 
 export const projectPages: Page[] = [
@@ -55,6 +55,51 @@ export const projectPages: Page[] = [
       { type: 'media', media: { src: '/media/wie-campus-shop.webp', alt: 'The pixel-art campus shop: a counter with gems and potions, a rabbit shopkeeper, shelves of jars and hats, and the player cat in front', width: 1100, height: 492, caption: 'The campus shop, where coins earned in the game buy hats and outfits' } },
       { type: 'tags', items: ['React', 'Phaser', 'TypeScript', 'Node / Express', 'Supabase Postgres', 'Payload CMS', 'Vercel'] },
       { type: 'text', text: 'The repository stays private until after exams, so there are no links here yet.' },
+    ],
+  },
+  {
+    // Facts from the project's own README and its shipped file (237.5 KiB at v1.4.1, under the build's
+    // 240 KiB budget). The credit to the original is part of the entry, not a footnote.
+    id: 'hollowtide',
+    kicker: 'Personal project',
+    title: 'Hollowtide',
+    subtitle: 'An underwater world to swim through, in one HTML file',
+    period: 'Nov – Dec 2026',
+    stats: [
+      { value: '240 KiB', label: 'budget for the whole world, as one HTML file' },
+      { value: '16', label: 'sights to find for the logbook' },
+    ],
+    blocks: [
+      {
+        type: 'text',
+        text: 'Hollowtide is an underwater world you swim through in the browser: kelp forests, shafts of light, a wreck, mantas, turtles and jellyfish, by day, at dusk or by moonlight. It is drawn with **WebGPU**, with no engine and no asset files. The world is generated as the page loads, and the page is **one HTML file** that the build keeps under **240 KiB**.',
+      },
+      { type: 'media', media: { src: '/media/hollowtide-hero.webp', alt: 'Underwater, the swimmer\'s gloved arms stretched out towards a stone whale\'s tail standing among tall kelp', width: 1200, height: 675, caption: 'Swimming towards the whale\'s tail, at noon' } },
+      {
+        type: 'text',
+        text: `The world itself (its design, layout and shading) is ported from [Abyssal Garden](${ABYSSAL_GARDEN_REPO}) by Noniv. Hollowtide began as a from-scratch rebuild of that scene in a typed, modular, tested codebase, and its world and frames are still checked against the original, to the checksum and to the pixel. What I added is on top:`,
+      },
+      {
+        type: 'list',
+        items: [
+          'A **swimmer with a body**: a breaststroke you can see, legs and fins when you look down, a scooter and a lamp.',
+          '**Loading in about half the time** without freezing the page, by building the world in workers while the shaders compile.',
+          '**Three lights** (noon, dusk and moonlight), and a sea that glows at night where you stir it.',
+          'More life: **turtles, jellyfish, and a humpback whale** that comes down with her calf every few minutes.',
+          'A **logbook of 16 sights** to find, a photo mode and a guided tour.',
+        ],
+      },
+      { type: 'media', media: { src: '/media/hollowtide-whale.webp', alt: 'A humpback whale and her pale calf swimming through open water between rock walls', width: 1200, height: 675, caption: 'The whale and her calf' } },
+      { type: 'media', media: { src: '/media/hollowtide-moon.webp', alt: 'The whale\'s tail among kelp by moonlight, the dark water full of glowing green specks', width: 1200, height: 675, caption: 'By moonlight the water glows' } },
+      { type: 'text', text: 'It needs WebGPU, so a current Chrome, Edge or Safari.' },
+      { type: 'tags', items: ['WebGPU', 'WGSL', 'TypeScript', 'Web Workers', 'esbuild', 'Vitest', 'Playwright'] },
+      {
+        type: 'links',
+        links: [
+          { label: 'Swim in it', href: HOLLOWTIDE_LIVE, kind: 'live', primary: true },
+          { label: 'Source on GitHub', href: HOLLOWTIDE_REPO, kind: 'repo' },
+        ],
+      },
     ],
   },
   {
