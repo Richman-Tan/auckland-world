@@ -3,7 +3,9 @@
  * by the briefing dialog. Everything is escaped; the only markup a text string can produce is
  * <strong> from **bold** and <a> from [label](https://...) or [label](mailto:...).
  */
-import { planeRects } from './planeArt';
+import { LOOP, STUNT, bankEasing, weave, weaveEasing, weavePath } from './flightPath';
+import { PLANE_TOP_ART, planeRects } from './planeArt';
+import { SKYLINE, skylineLayers } from './skylineArt';
 import type { Block, Link, Media, Page, SiteContent, Stop } from './types';
 
 export function esc(s: string): string {
@@ -121,9 +123,17 @@ ${blocksHtml(tail, { newTab: false })}
 </article>`;
 }
 
+/** The stop's place as the flight sees it, across the top of its leg: the time on the clock, then where. */
+function sceneHtml(s: Stop): string {
+  const m = s.scene;
+  if (!m) return '';
+  return `<figure class="leg__scene"><img src="${esc(m.src)}" alt="${esc(m.alt)}" width="${Math.round(m.width)}" height="${Math.round(m.height)}" loading="lazy" decoding="async"><figcaption><span class="leg__clock">${esc(m.clock)}</span> ${esc(m.caption ?? s.place)}</figcaption></figure>`;
+}
+
 function stopHtml(s: Stop, index: number): string {
   const kind = LEG_KIND[s.id] ?? 'cards';
   return `<section id="${esc(s.id)}" class="leg leg--${kind}" aria-labelledby="${esc(s.id)}-title">
+${sceneHtml(s)}
 <header class="leg__head">
 <p class="leg__no" aria-hidden="true">${two(index + 1)}</p>
 <h2 id="${esc(s.id)}-title">${esc(s.label)}</h2>
@@ -136,9 +146,53 @@ ${s.briefing.map((p, i) => pageHtml(s, p, index === 0 && i === 0)).join('\n')}
 </section>`;
 }
 
+const planeSvg = (cls: string, art?: readonly string[]) =>
+  `<svg class="${cls}" viewBox="0 0 16 16" shape-rendering="crispEdges" focusable="false">${planeRects(art)}</svg>`;
+
+/** The city before dawn along the foot of the header: three layers, far to near, each its own picture so that they can part as the page scrolls. */
+function cityHtml(): string {
+  const layers = skylineLayers();
+  const layer = (name: keyof typeof layers) =>
+    `<svg class="hero__layer hero__layer--${name}" viewBox="0 0 ${SKYLINE.width} ${SKYLINE.height}" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" focusable="false">${layers[name]}</svg>`;
+  return `<div class="hero__city" aria-hidden="true">${layer('far')}${layer('mid')}${layer('near')}</div>`;
+}
+
+/**
+ * Seven birds. Each is two boxes: the outer one crosses the sky, the inner one rises and falls
+ * and holds the wings. The stylesheet gives every bird its own height, size, pace and wingbeat.
+ */
+const BIRDS = 7;
+const birds = () => `<div class="birds">${'<b class="bird"><span></span></b>'.repeat(BIRDS)}</div>`;
+
+/**
+ * What the legs lie on, and what flies beside them: the sky (its light changes down the page,
+ * clouds pass at three depths and birds cross it), and the lane the plane comes down, with the
+ * line it follows, the loop in that line and the runway at the foot. All decoration,
+ * all hidden from a screen reader, and all moved by CSS tied to the scroll position: the line's
+ * shape and every easing that moves the plane come from one curve (flightPath.ts).
+ */
+function descentHtml(): string {
+  const vars = [
+    `--weave:${weaveEasing()}`,
+    `--bank:${bankEasing()}`,
+    `--loop-t:${Number(LOOP.from.toFixed(5))}`,
+    `--loop-x:${Number(weave(LOOP.from).toFixed(4))}`,
+    `--stunt-path:path('${STUNT.d}')`,
+  ].join(';');
+  const top = planeSvg('lane__craft', PLANE_TOP_ART);
+  return `<div class="sky" aria-hidden="true"><i class="sky__light sky__light--noon"></i><i class="sky__light sky__light--late"></i><i class="sky__light sky__light--dusk"></i><i class="sky__light sky__light--night"></i><i class="sky__clouds sky__clouds--far"></i><i class="sky__clouds sky__clouds--mid"></i><i class="sky__clouds sky__clouds--near"></i>${birds()}</div>
+<div class="lane" aria-hidden="true" style="${vars}">
+<svg class="lane__line" viewBox="0 0 100 1000" preserveAspectRatio="none" focusable="false"><path d="${weavePath()}" vector-effect="non-scaling-stroke"/></svg>
+<div class="lane__stunt"><svg class="lane__stunt-line" viewBox="0 0 ${STUNT.width} ${STUNT.height}" focusable="false"><path d="${STUNT.d}" vector-effect="non-scaling-stroke"/></svg><div class="lane__stunt-space"><div class="lane__stunter">${top}</div></div></div>
+<div class="lane__runway"></div>
+<div class="lane__fly"><div class="lane__plane">${top}</div></div>
+</div>`;
+}
+
 /**
  * The read-as-page view, laid out as the flight's log: who is flying, the route (one numbered
- * leg a stop, as a strip that stays on screen), then each leg in turn. No script anywhere.
+ * leg a stop, as a strip that stays on screen), then each leg in turn as a sheet of paper over
+ * the sky, with the plane coming down beside them to land at the foot. No script anywhere.
  */
 export function renderPageHtml(c: SiteContent): string {
   const p = c.profile;
@@ -156,6 +210,7 @@ export function renderPageHtml(c: SiteContent): string {
     .join('');
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="hero">
+${cityHtml()}
 <div class="hero__in">
 <p class="hero__place"><span class="pin" aria-hidden="true"></span>${esc(p.location)}</p>
 <h1>${esc(p.name)}</h1>
@@ -164,9 +219,11 @@ export function renderPageHtml(c: SiteContent): string {
 ${linksHtml(p.links)}
 <p class="fly"><a class="btn fly-link" href="/">Fly it instead</a></p>
 </div>
-<div class="hero__sky" aria-hidden="true"><svg class="hero__plane" viewBox="0 0 16 16" shape-rendering="crispEdges" focusable="false">${planeRects()}</svg></div>
+<div class="hero__sky" aria-hidden="true">${planeSvg('hero__plane')}</div>
 </header>
-<nav class="route" aria-label="Sections"><ol>${route}</ol></nav>
+<nav class="route" aria-label="Sections"><ol>${route}</ol><span class="route__alt" aria-hidden="true"></span><span class="route__plane" aria-hidden="true">${planeSvg('route__craft')}</span></nav>
+<div class="descent">
+${descentHtml()}
 <main id="main">
 <section class="leg leg--lead" aria-label="About">
 <header class="leg__head">
@@ -184,7 +241,8 @@ ${c.stops.map(stopHtml).join('\n')}
 <ul>${credits}</ul>
 <p class="footer__top"><a href="#main">Back to top</a></p>
 </div>
-</footer>`;
+</footer>
+</div>`;
 }
 
 /* ---------------------------------------------------------- for crawlers */

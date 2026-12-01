@@ -1,8 +1,13 @@
 /*
  * The read-as-page view, laid out as the flight's log: a dark hero, the route as a strip that
- * stays on screen, then one numbered leg a stop, its name pinned beside it while its entries
- * scroll past. Three faces: the pixel display face for names and figures, the pixel mono for
- * labels, the system sans for reading. No script: everything here is CSS.
+ * stays on screen, then one numbered leg a stop, each a sheet of paper lying on the sky, its name
+ * pinned beside it while its entries scroll past. Beside the sheets the plane comes down a dotted
+ * line to land at the foot of the page. Three faces: the pixel display face for names and figures,
+ * the pixel mono for labels, the system sans for reading.
+ *
+ * No script: everything here is CSS. What moves is tied to the scroll position (scroll-driven
+ * animations), all of it inside one block at the end of this file that a browser without them, a
+ * visitor who asked for less motion, and a printer never enter: for them the page is still.
  */
 @import './fonts.css';
 
@@ -25,7 +30,19 @@
   --wide: 74rem;
   /* How far a hard shadow is thrown: one of the page's "pixels". */
   --px: 4px;
+  /* The sky between one sheet and the next. */
+  --gap: clamp(3.5rem, 12vh, 7.5rem);
+  /* The strip of sky beside the sheets that the plane flies down: none until there is room. */
+  --lane: 0px;
+  --lane-pad: 0.75rem;
+  --plane: 4.5rem;
+  /* How far down the screen the plane holds, and how far above the foot of the page it stops. */
+  --line: 38vh;
+  --foot: 2.5rem;
+  /* The runway at the foot of the lane. Short enough that its threshold can reach the plane's height. */
+  --runway: min(24rem, 50vh);
 }
+@media (min-width: 56rem) { :root { --lane: clamp(6rem, 16vw, 18rem); } }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 4.75rem; }
@@ -33,7 +50,8 @@ html { scroll-behavior: smooth; scroll-padding-top: 4.75rem; }
 
 body.page {
   margin: 0;
-  background: var(--paper);
+  /* Seen only past the ends of the page, where a browser lets it be pulled further: dark like both. */
+  background: var(--ink);
   color: var(--text);
   font-family: var(--sans);
   font-size: 1.0625rem;
@@ -64,12 +82,24 @@ ul.links { list-style: none; padding: 0; margin: 1.5rem 0 0; display: flex; flex
 .btn.primary { background: var(--teal-dark); color: #fff; }
 .btn.primary:hover { background: var(--red-bright); color: #fff; }
 
-/* ---- the hero: who is flying */
-.hero {
-  position: relative; overflow: hidden; color: var(--cream); background-color: var(--ink);
-  background-image: radial-gradient(rgba(244, 236, 216, 0.1) 1px, transparent 1.5px); background-size: 16px 16px;
+/* ---- the hero: who is flying, over the city just before dawn. The day the page flies through starts here. */
+.hero { position: relative; overflow: hidden; color: var(--cream); background: linear-gradient(#0b1226 0%, #141f45 46%, #3b3a70 74%, #a8687a 91%, #f4a981 100%); }
+/* Stars, thinning out towards the light. */
+.hero::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(rgba(232, 236, 255, 0.8) 1px, transparent 1.5px), radial-gradient(rgba(232, 236, 255, 0.45) 1px, transparent 1.5px);
+  background-size: 67px 67px, 41px 41px; background-position: 12px 20px, 5px 9px;
+  -webkit-mask-image: linear-gradient(#000 25%, transparent 72%); mask-image: linear-gradient(#000 25%, transparent 72%);
 }
-.hero__in { position: relative; z-index: 1; max-width: var(--wide); margin: 0 auto; padding: clamp(2.25rem, 6vw, 4.5rem) var(--gutter) clamp(2.5rem, 6vw, 4.5rem); }
+/* The city in silhouette: far hills, a back row, a front row with the tower. Three pictures, one on another. */
+.hero__city { position: absolute; left: 0; right: 0; bottom: 0; height: min(calc(100vw * 50 / 360), 24rem); pointer-events: none; }
+.hero__layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero__layer--far { fill: #4a4a80; }
+.hero__layer--mid { fill: #232d5c; }
+.hero__layer--near { fill: #0c1530; }
+.hero__lit { fill: var(--kowhai); opacity: 0.9; }
+.hero__beacon { fill: var(--red-bright); }
+.hero__in { position: relative; z-index: 1; max-width: calc(var(--wide) + var(--lane)); margin: 0 auto; padding: clamp(2.25rem, 6vw, 4.5rem) var(--gutter) calc(clamp(2.5rem, 6vw, 4.5rem) + min(8vw, 7rem)); }
 .hero__place { display: flex; align-items: center; gap: 0.7rem; font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244, 236, 216, 0.82); }
 .pin { width: 0.6rem; height: 0.6rem; flex: none; background: var(--kowhai); box-shadow: 2px 2px 0 var(--red-bright); }
 .hero h1 { margin-top: 1.25rem; font-size: clamp(4.25rem, 15.5vw, 12rem); line-height: 0.78; letter-spacing: 0.01em; color: var(--cream); text-shadow: 0.035em 0.035em 0 var(--ink), 0.07em 0.07em 0 var(--red-bright); }
@@ -97,7 +127,7 @@ ul.links { list-style: none; padding: 0; margin: 1.5rem 0 0; display: flex; flex
 
 /* ---- the route: every leg, numbered, always in reach */
 .route { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 2px solid var(--ink); }
-.route ol { list-style: none; margin: 0 auto; padding: 0 var(--gutter); max-width: var(--wide); display: flex; overflow-x: auto; scrollbar-width: none; }
+.route ol { list-style: none; margin: 0 auto; padding: 0 calc(var(--gutter) + var(--lane)) 0 var(--gutter); max-width: calc(var(--wide) + var(--lane)); display: flex; overflow-x: auto; scrollbar-width: none; }
 .route ol::-webkit-scrollbar { display: none; }
 .route li { flex: 1 0 auto; }
 .route li + li { border-left: 2px dashed var(--line); }
@@ -114,11 +144,73 @@ body:has(#work:target) .route a[href='#work'],
 body:has(#study:target) .route a[href='#study'],
 body:has(#talk:target) .route a[href='#talk'],
 body:has(#offclock:target) .route a[href='#offclock'] { border-top-color: var(--red-bright); }
+/* The height the plane is at, and a small plane for screens with no lane: both only where things move. */
+.route__alt, .route__plane { display: none; }
+
+/* ---- the descent: everything under the route lies on the sky */
+.descent { position: relative; z-index: 0; overflow-x: clip; background: #4c8eb0; }
+/* One screen of sky that stays put behind the sheets. Morning, until the light layers come over it. */
+.sky { position: sticky; top: 0; z-index: -1; height: 100vh; height: 100lvh; margin-bottom: -100vh; margin-bottom: -100lvh; overflow: hidden; pointer-events: none; background: linear-gradient(#4c8eb0, #9cc3c4 58%, #e9dfc9); }
+.sky > i { position: absolute; inset: 0; }
+/* Birds: there only where things move. */
+.birds { display: none; }
+/* The sky's colours are the flight's own, hour by hour (src/shared/timeOfDay.ts). */
+.sky__light { opacity: 0; }
+.sky__light--noon { background: linear-gradient(#3a86b4, #86b9c6 60%, #dde6dd); }
+.sky__light--late { background: linear-gradient(#3e7f95, #a9b3a4 58%, #f2d6b3); }
+.sky__light--dusk { background: linear-gradient(#39497a, #96627c 52%, #f08f63); }
+.sky__light--night {
+  background-color: #0b1226;
+  background-image: radial-gradient(rgba(232, 236, 255, 0.75) 1px, transparent 1.5px), radial-gradient(rgba(232, 236, 255, 0.4) 1px, transparent 1.5px), linear-gradient(#0b1226, #1d2b4a);
+  background-size: 67px 67px, 41px 41px, auto; background-position: 12px 20px, 5px 9px, 0 0;
+}
+/* Clouds at three depths: the same two clouds, drawn larger and passing faster the nearer they are. */
+.sky__clouds { background-repeat: repeat; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 110' shape-rendering='crispEdges'%3E%3Cg fill='%23fdf6e3'%3E%3Crect x='16' y='10' width='12' height='2'/%3E%3Crect x='12' y='12' width='20' height='2'/%3E%3Crect x='36' y='12' width='8' height='2'/%3E%3Crect x='10' y='14' width='36' height='2'/%3E%3Crect x='8' y='16' width='40' height='2'/%3E%3Crect x='76' y='64' width='8' height='2'/%3E%3Crect x='72' y='66' width='18' height='2'/%3E%3Crect x='70' y='68' width='24' height='2'/%3E%3C/g%3E%3Cg fill='%23c5d6d8'%3E%3Crect x='10' y='18' width='36' height='2'/%3E%3Crect x='72' y='70' width='20' height='2'/%3E%3C/g%3E%3C/svg%3E"); }
+.sky__clouds--far { --drift: -35vh; background-size: 23rem auto; background-position: 2rem 1rem; opacity: 0.45; }
+.sky__clouds--mid { --drift: -130vh; background-size: 37rem auto; background-position: -9rem 6rem; opacity: 0.7; }
+.sky__clouds--near { --drift: -300vh; background-size: 59rem auto; background-position: 13rem 15rem; opacity: 0.95; }
+
+/* ---- the lane: the line the plane follows down, the plane, and the runway at the foot */
+.lane { display: none; }
+@media (min-width: 56rem) {
+  .lane {
+    display: block; position: absolute; z-index: 1; top: 0; bottom: 0; right: max(0px, calc((100% - var(--wide) - var(--lane)) / 2)); width: calc(var(--lane) + var(--gutter));
+    padding: var(--gap) 0 var(--foot); pointer-events: none;
+  }
+  /* Where nothing moves the plane comes straight down, so the line it follows is straight too. */
+  .lane::before { content: ''; position: absolute; top: calc(var(--gap) + var(--plane) / 2); bottom: var(--runway); left: calc(50% - var(--px) / 2); border-left: var(--px) dotted var(--red-bright); }
+  .lane__line { display: none; position: absolute; top: calc(var(--gap) + var(--plane) / 2); left: calc(var(--lane-pad) + var(--plane) / 2); width: calc(100% - 2 * var(--lane-pad) - var(--plane)); height: calc(100% - var(--gap) - var(--plane) / 2 - var(--runway)); overflow: visible; }
+  .lane__line path, .lane__stunt-line path { fill: none; stroke: var(--red-bright); stroke-width: 4; stroke-dasharray: 4 13; }
+  /* The loop: a drawing of its own, set into the line. There only where the plane can fly it. */
+  .lane__stunt { display: none; }
+  .lane__runway {
+    position: absolute; left: 50%; bottom: 0; width: calc(var(--plane) * 1.8); height: var(--runway); translate: -50% 0;
+    background: #1c2d33 repeating-linear-gradient(180deg, rgba(244, 236, 216, 0.85) 0 1.1rem, transparent 1.1rem 2.6rem) 50% 3.4rem / var(--px) 100% no-repeat;
+    border: 2px solid rgba(244, 236, 216, 0.4); border-bottom: 0;
+  }
+  /* The bars across the threshold. */
+  .lane__runway::before { content: ''; position: absolute; left: 12%; right: 12%; top: 0.7rem; height: 1.7rem; background: repeating-linear-gradient(90deg, rgba(244, 236, 216, 0.85) 0 6px, transparent 6px 12px); }
+  .lane__fly { position: sticky; top: var(--line); height: var(--plane); }
+  .lane__plane { position: absolute; top: 0; left: calc(50% - var(--plane) / 2); width: var(--plane); height: var(--plane); }
+  /* Its shadow, the shape of the plane from above: only there as the ground comes up to meet it. */
+  .lane__plane::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; background: #000; clip-path: polygon(31% 12%, 69% 12%, 69% 25%, 56% 25%, 56% 50%, 94% 50%, 94% 69%, 62% 69%, 62% 81%, 69% 81%, 69% 88%, 31% 88%, 31% 81%, 38% 81%, 38% 69%, 6% 69%, 6% 50%, 44% 50%, 44% 25%, 31% 25%); }
+  .lane__craft { display: block; width: 100%; height: 100%; }
+}
 
 /* ---- a leg: its number and name pinned on the left, its entries on the right */
-main { max-width: var(--wide); margin: 0 auto; padding: 0 var(--gutter); }
-.leg { display: grid; grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 4.5rem); padding: clamp(3rem, 7vw, 5.5rem) 0; border-top: 2px solid var(--ink); }
-.leg--lead { border-top: 0; padding-bottom: clamp(2.5rem, 5vw, 4rem); }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); max-width: calc(var(--wide) + var(--lane)); margin: 0 auto; padding: var(--gap) calc(var(--gutter) + var(--lane)) var(--gap) var(--gutter); }
+/* A sheet of the log, lying on the sky. */
+.leg {
+  --pad: clamp(1.25rem, 4vw, 3.25rem);
+  display: grid; grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 4.5rem); padding: var(--pad);
+  background: var(--paper); border: 2px solid var(--ink); box-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 rgba(11, 28, 32, 0.85);
+}
+/* The place, as the flight sees it at that hour, across the head of the sheet. */
+.leg__scene { grid-column: 1 / -1; position: relative; overflow: hidden; margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0; aspect-ratio: 3 / 1; background: var(--ink); border-bottom: 2px solid var(--ink); }
+/* Taller than its frame, so that it has somewhere to go as the sheet passes. */
+.leg__scene img { position: absolute; left: 0; top: -16%; width: 100%; height: 132%; object-fit: cover; border: 0; background: none; }
+.leg__scene figcaption { position: absolute; left: var(--pad); bottom: 1rem; margin: 0; padding: 0.4rem 0.7rem; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cream); background: var(--ink); box-shadow: var(--px) var(--px) 0 var(--red-bright); }
+.leg__clock { margin-right: 0.35em; color: var(--kowhai); }
 .leg__head { position: sticky; top: 5.5rem; align-self: start; }
 .leg__no { font-family: var(--display); font-size: clamp(4.5rem, 9vw, 7.5rem); line-height: 0.72; color: var(--kowhai); text-shadow: 0.045em 0.045em 0 var(--ink); }
 .leg__head h2 { margin-top: 1.1rem; font-size: clamp(2.2rem, 3.8vw, 3rem); color: var(--ink); }
@@ -199,7 +291,7 @@ dl.facts dd { margin: 0.2rem 0 0; font-size: 1.1rem; font-weight: 600; line-heig
 
 /* ---- the foot: back to the flight, then the credits */
 footer { color: rgba(244, 236, 216, 0.78); background: var(--ink); font-size: 0.92rem; }
-.footer__in { max-width: var(--wide); margin: 0 auto; padding: clamp(2.5rem, 7vw, 5rem) var(--gutter) 3rem; }
+.footer__in { max-width: calc(var(--wide) + var(--lane)); margin: 0 auto; padding: clamp(2.5rem, 7vw, 5rem) calc(var(--gutter) + var(--lane)) 3rem var(--gutter); }
 .footer__fly a { display: inline-block; font-family: var(--display); font-size: clamp(3rem, 10vw, 7.5rem); line-height: 0.82; letter-spacing: 0.01em; color: var(--cream); text-decoration: none; text-shadow: 0.035em 0.035em 0 var(--ink), 0.07em 0.07em 0 var(--red-bright); }
 .footer__fly a::after { content: ' >'; color: var(--kowhai); text-shadow: none; }
 .footer__fly a:hover { color: var(--kowhai); }
@@ -220,6 +312,8 @@ footer a:focus-visible { outline-color: var(--kowhai); }
   .leg__head h2 { margin-top: 0; }
   .leg__pitch { max-width: none; }
   .leg--lead .leg__head { display: none; }
+  .leg__scene { aspect-ratio: 2.2 / 1; }
+  .leg__scene figcaption { bottom: 0.75rem; }
   .hero__sky { bottom: auto; top: 1rem; right: 0.75rem; width: 6.5rem; }
   .hero__sky::before { display: none; }
 }
@@ -235,15 +329,18 @@ footer a:focus-visible { outline-color: var(--kowhai); }
 @media print {
   html { scroll-padding-top: 0; }
   body.page { background: #fff; font-size: 10.5pt; }
-  .skip, .route, .fly, .hero__sky, .footer__fly, .footer__top { display: none; }
+  .skip, .route, .fly, .hero__sky, .footer__fly, .footer__top, .sky, .lane, .leg__scene { display: none; }
+  .descent { background: none; }
+  main { display: block; }
   .hero, footer, .leg--contact .entry:first-child { color: #000; background: none; box-shadow: none; }
+  .hero::before, .hero__city { display: none; }
   .hero__in { padding: 0 0 1rem; }
   .hero h1, .leg--contact .entry:first-child h3, footer strong, footer h2 { color: #000; text-shadow: none; }
   .hero h1 { font-size: 40pt; }
   .hero__place, .hero__role, .hero__tag, .leg--contact .entry:first-child .kicker, .leg--contact .entry:first-child .subtitle { color: #000; }
   .hero .btn, .btn, .leg--contact .entry:first-child .btn { color: #000; background: none; border: 1px solid #000; box-shadow: none; min-height: 0; padding: 0.15rem 0.4rem; }
   main { padding: 0; }
-  .leg { display: block; padding: 1rem 0; border-top: 1px solid #000; }
+  .leg { display: block; padding: 1rem 0; background: none; border: 0; border-top: 1px solid #000; box-shadow: none; }
   .leg__head { position: static; margin-bottom: 0.75rem; }
   .leg__no { display: none; }
   .leg__head h2 { margin-top: 0; break-after: avoid; }
@@ -258,3 +355,184 @@ footer a:focus-visible { outline-color: var(--kowhai); }
   footer a, .leg--contact .entry:first-child a:not(.btn) { color: #000; }
   a[href^='http']::after { content: ' (' attr(href) ')'; font-size: 0.8em; word-break: break-all; }
 }
+
+/*
+ * ---- what moves. Everything from here to the end is tied to the scroll position, and none of it
+ * is needed to read the page: a browser without scroll-driven animations skips the whole block.
+ */
+@property --alt { syntax: '<integer>'; inherits: true; initial-value: 450; }
+
+@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    /* Leaving the top: the words sink more slowly than the page, and the plane flies off ahead. */
+    .hero__in { animation: hero-sink 1ms linear both; animation-timeline: scroll(root); animation-range: 0 85vh; }
+    .hero__plane { animation: hero-away 1ms linear both; animation-timeline: scroll(root); animation-range: 0 70vh; }
+    /* The city parts as it goes: the further a layer, the more it hangs back. */
+    .hero__layer { animation: hang-back 1ms linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+    .hero__layer--far { --hang: 46%; }
+    .hero__layer--mid { --hang: 28%; }
+    .hero__layer--near { --hang: 10%; }
+
+    /* The route fills in along its lower edge, and says how high the plane still is. */
+    .route::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: var(--px); background: var(--red-bright); transform-origin: 0 50%; animation: route-fill 1ms linear both; animation-timeline: scroll(root); }
+    .route__alt { animation: descend 1ms linear both; animation-timeline: scroll(root); }
+    .route__alt::after { counter-reset: alt var(--alt); content: counter(alt) ' M'; }
+
+    /* The sky. With no way to know where each leg is, the light changes by how far down the page. */
+    .sky__light { animation: light-on 1ms linear both; animation-timeline: scroll(root); }
+    .sky__light--noon { animation-range: 50% 58%; }
+    .sky__light--late { animation-range: 62% 70%; }
+    .sky__light--dusk { animation-range: 74% 82%; }
+    .sky__light--night { animation-range: 86% 94%; }
+    .sky__clouds { animation: drift 1ms linear both, cloud-dim 1ms linear both; animation-timeline: scroll(root), scroll(root); animation-range: normal, 86% 94%; }
+
+    /* A sheet's number is stamped on as the sheet arrives, and its place passes slower than it does. */
+    /* Measured against the whole screen: by default the room html keeps clear for the route (scroll-padding) is left out, which would put every range out by that much. */
+    .leg, .leg__scene, .lane { view-timeline-inset: 0; }
+    .leg { view-timeline-name: --leg; }
+    .leg__no { transform-origin: 0 100%; animation: stamp 1ms linear both; animation-timeline: --leg; animation-range: entry 0% entry 70%; }
+    .leg__scene { view-timeline-name: --scene; }
+    .leg__scene img { animation: scene-pass 1ms linear both; animation-timeline: --scene; }
+    .leg__scene figcaption { animation: lift 1ms linear both; animation-timeline: --scene; animation-range: entry 60% cover 35%; }
+
+    /* Each entry lifts into place, its picture comes up off the page, and its figures click in. */
+    .entry { animation: lift 1ms linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+    .shot img { animation: come-up 1ms linear both; animation-timeline: view(); animation-range: entry 10% cover 32%; }
+    .stats div { animation: click-in 1ms steps(6, end) both; animation-timeline: view(); animation-range: entry 40% cover 26%; }
+    .stats div:nth-child(2) { animation-range: entry 90% cover 31%; }
+    .stats div:nth-child(3) { animation-range: entry 140% cover 36%; }
+
+    /*
+     * Birds. They fly by the clock, not by the scroll, so the sky is never still: each crosses at its
+     * own height, size and pace (the outer box), rising and falling as it goes (the inner one), with
+     * its own wingbeat, and four of them glide between beats. As the page goes down they are left
+     * higher in the sky, and they are gone by night.
+     */
+    .birds { display: block; position: absolute; inset: 0; animation: birds-climb 1ms linear both, light-on 1ms linear reverse both; animation-timeline: scroll(root), scroll(root); animation-range: normal, 78% 88%; }
+    .bird { position: absolute; left: 0; top: var(--at); animation: bird-east var(--cross) linear var(--late) infinite; }
+    .bird span { display: block; width: calc(9 * var(--u)); height: calc(4 * var(--u)); overflow: hidden; opacity: var(--ink, 0.85); animation: bird-wave var(--swell) ease-in-out infinite alternate; }
+    .bird span::before { content: ''; display: block; width: 400%; height: 100%; animation: bird-flap var(--beat) step-end var(--off) infinite; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 4' preserveAspectRatio='none' shape-rendering='crispEdges' fill='%230b1c20'%3E%3Crect x='0' y='0' width='1' height='1'/%3E%3Crect x='8' y='0' width='1' height='1'/%3E%3Crect x='1' y='1' width='2' height='1'/%3E%3Crect x='6' y='1' width='2' height='1'/%3E%3Crect x='3' y='2' width='3' height='1'/%3E%3Crect x='9' y='1' width='3' height='1'/%3E%3Crect x='15' y='1' width='3' height='1'/%3E%3Crect x='12' y='2' width='3' height='1'/%3E%3Crect x='21' y='1' width='3' height='1'/%3E%3Crect x='19' y='2' width='2' height='1'/%3E%3Crect x='24' y='2' width='2' height='1'/%3E%3Crect x='18' y='3' width='1' height='1'/%3E%3Crect x='26' y='3' width='1' height='1'/%3E%3Crect x='27' y='1' width='3' height='1'/%3E%3Crect x='33' y='1' width='3' height='1'/%3E%3Crect x='30' y='2' width='3' height='1'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+    /* A loose four heading east, near enough to be company, each at its own pace so they never hold a shape. */
+    .bird:nth-child(1) { --at: 24vh; --u: 4px; --cross: 26s; --late: -3s; --swell: 5.2s; --rise: 2.6vh; --beat: 0.62s; --off: -0.1s; }
+    .bird:nth-child(2) { --at: 29vh; --u: 4px; --cross: 27.5s; --late: -4.6s; --swell: 6.4s; --rise: 3.4vh; --beat: 2.3s; --off: -0.9s; }
+    .bird:nth-child(3) { --at: 33vh; --u: 3px; --cross: 25s; --late: -5.4s; --swell: 4.6s; --rise: 2.2vh; --beat: 0.7s; --off: -0.4s; }
+    .bird:nth-child(4) { --at: 21vh; --u: 4px; --cross: 28.5s; --late: -6.6s; --swell: 7.1s; --rise: 4vh; --beat: 2.7s; --off: -1.6s; }
+    /* A big one low down and near, two small ones far off going the other way. */
+    .bird:nth-child(5) { --at: 68vh; --u: 6px; --cross: 19s; --late: -11s; --swell: 5.8s; --rise: 4.5vh; --beat: 2.1s; --off: -0.3s; }
+    .bird:nth-child(6) { --at: 52vh; --u: 3px; --ink: 0.6; --cross: 37s; --late: -9s; --swell: 8s; --rise: 2vh; --beat: 0.66s; --off: -0.2s; }
+    .bird:nth-child(7) { --at: 13vh; --u: 2px; --ink: 0.5; --cross: 46s; --late: -27s; --swell: 9s; --rise: 1.6vh; --beat: 2.9s; --off: -1.1s; }
+    .bird:nth-child(n + 6) { animation-name: bird-west; }
+    /* Flap, flap, glide: the ones with the long beat. */
+    .bird:nth-child(2) span::before, .bird:nth-child(4) span::before, .bird:nth-child(5) span::before, .bird:nth-child(7) span::before { animation-name: bird-glide; }
+
+    @media (max-width: 55.99rem) {
+      /* No room for a lane: a small plane rides the route's lower edge across the screen instead. */
+      .route__plane { display: block; position: absolute; z-index: 1; left: 0; bottom: calc(-0.55rem - 2px); width: 1.6rem; height: 1.6rem; animation: strip-fly 1ms linear both; animation-timeline: scroll(root); }
+      .route__craft { display: block; width: 100%; height: 100%; }
+    }
+
+    @media (min-width: 56rem) {
+      .route__alt { display: grid; position: absolute; top: 50%; right: calc(max(0px, (100% - var(--wide) - var(--lane)) / 2) + var(--gutter)); translate: 0 -50%; justify-items: end; font-family: var(--display); font-size: 1.9rem; line-height: 0.8; color: var(--ink); font-variant-numeric: tabular-nums; }
+      .route__alt::before { content: 'ALT'; margin-bottom: 0.3rem; font-family: var(--mono); font-size: 0.66rem; line-height: 1; letter-spacing: 0.14em; color: var(--red); }
+
+      /* The plane follows the line: across the lane by one easing, leaning by another, both from one curve. */
+      .lane { view-timeline-name: --lane; }
+      .lane::before { display: none; }
+      .lane__line { display: block; }
+      .lane__plane { animation: lane-across 1ms both; animation-timing-function: var(--weave); }
+      .lane__craft { animation: lane-bank 1ms both, lane-settle 1ms both; animation-timing-function: var(--bank), linear; }
+      /* From where the plane starts to hold its height to where the runway's threshold passes under it. */
+      .lane { --from: calc(100vh - var(--line) + var(--gap)); --to: calc(100% - var(--line) - var(--plane) / 2 - var(--runway)); --span: calc(var(--to) - var(--from)); }
+      .lane__plane, .lane__craft { animation-timeline: --lane; animation-range: cover var(--from) cover var(--to); }
+      /* Over the last screen of the page it comes down to the runway and runs two thirds of its length, its shadow closing in under it. */
+      .lane__fly { animation: touch-down 1ms ease-out both; animation-timeline: scroll(root); animation-range: calc(100% - 90vh) 100%; }
+      .lane__plane::before { animation: shadow-in 1ms ease-in both; animation-timeline: scroll(root); animation-range: calc(100% - 90vh) 100%; }
+    }
+
+    /*
+     * The loop, where the lane is wide enough to hold it. Its drawing takes the place of the line
+     * for its own height (the line is masked out there), and for that stretch the plane that holds
+     * its height is swapped for one that belongs to the drawing and is moved along its path, at an
+     * even pace, turning with it. The path is longer than the drawing is tall, so that plane runs
+     * ahead down the screen on the way in, is carried up as it goes round, and meets the other
+     * again where the drawing ends. --k is the drawing's size: smaller where the lane is narrower.
+     */
+    @media (min-width: 80rem) {
+      @supports (offset-path: path('M0 0L1 1')) and (offset-rotate: auto) {
+        .lane { --k: 0.8; --stunt-h: calc(600px * var(--k)); --stunt-from: calc(var(--from) + var(--span) * var(--loop-t)); --stunt-to: calc(var(--from) + var(--span) * var(--loop-t) + var(--stunt-h)); }
+        .lane__stunt {
+          display: block; position: absolute; width: calc(200px * var(--k)); height: var(--stunt-h);
+          top: calc(var(--gap) + var(--plane) / 2 + (100% - var(--gap) - var(--plane) / 2 - var(--runway)) * var(--loop-t));
+          left: calc(var(--lane-pad) + var(--plane) / 2 + (100% - 2 * var(--lane-pad) - var(--plane)) * var(--loop-x) - 30px * var(--k));
+        }
+        .lane__stunt-line { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+        .lane__line { -webkit-mask-image: linear-gradient(#000 calc(var(--loop-t) * 100%), transparent 0 calc(var(--loop-t) * 100% + var(--stunt-h)), #000 0); mask-image: linear-gradient(#000 calc(var(--loop-t) * 100%), transparent 0 calc(var(--loop-t) * 100% + var(--stunt-h)), #000 0); }
+        /* The path is in the drawing's own pixels: this box is that size, shrunk with the drawing. */
+        .lane__stunt-space { position: absolute; left: 0; top: 0; width: 200px; height: 600px; transform-origin: 0 0; scale: var(--k); }
+        .lane__stunter {
+          position: absolute; left: 0; top: 0; width: var(--plane); height: var(--plane); opacity: 0;
+          offset-path: var(--stunt-path); offset-rotate: auto -90deg; offset-distance: 0%;
+          animation: stunt-fly 1ms linear both, stunt-seen 1ms linear; animation-timeline: --lane; animation-range: cover var(--stunt-from) cover var(--stunt-to);
+        }
+        /* The same size as the plane it stands in for, however small the drawing. */
+        .lane__stunter .lane__craft { animation: none; scale: calc(1.12 / var(--k)); }
+        .lane__plane { animation: lane-across 1ms both, stunt-unseen 1ms linear; animation-timing-function: var(--weave), linear; animation-timeline: --lane; animation-range: cover var(--from) cover var(--to), cover var(--stunt-from) cover var(--stunt-to); }
+      }
+    }
+    @media (min-width: 90rem) { .lane { --k: 0.92; } }
+    @media (min-width: 112rem) { .lane { --k: 1; } }
+
+    /* Where one element can watch another: the light changes leg by leg, and the route marks the leg being read. */
+    @supports (timeline-scope: --a) {
+      body.page { timeline-scope: --projects, --work, --study, --talk, --offclock; }
+      #projects { view-timeline-name: --leg, --projects; }
+      #work { view-timeline-name: --leg, --work; }
+      #study { view-timeline-name: --leg, --study; }
+      #talk { view-timeline-name: --leg, --talk; }
+      #offclock { view-timeline-name: --leg, --offclock; }
+      .sky__light, .sky__clouds { animation-range: cover 5vh cover 80vh; }
+      .sky__light--noon { animation-timeline: --work; }
+      .sky__light--late { animation-timeline: --study; }
+      .sky__light--dusk { animation-timeline: --talk; }
+      .sky__light--night { animation-timeline: --offclock; }
+      .sky__clouds { animation-timeline: scroll(root), --offclock; animation-range: normal, cover 5vh cover 80vh; }
+      .route a { animation: here 1ms linear; animation-range: cover calc(100vh - var(--line)) cover calc(100% - var(--line)); }
+      .route a[href='#projects'] { animation-timeline: --projects; }
+      .route a[href='#work'] { animation-timeline: --work; }
+      .route a[href='#study'] { animation-timeline: --study; }
+      .route a[href='#talk'] { animation-timeline: --talk; }
+      .route a[href='#offclock'] { animation-timeline: --offclock; }
+    }
+  }
+}
+
+@keyframes hero-sink { to { translate: 0 28%; opacity: 0.2; } }
+@keyframes hero-away { to { translate: 75vw -45%; } }
+@keyframes hang-back { to { translate: 0 var(--hang); } }
+@keyframes route-fill { from { transform: scaleX(0); } }
+@keyframes descend { from { --alt: 450; } to { --alt: 0; } }
+@keyframes strip-fly { to { left: calc(100% - 1.6rem); } }
+@keyframes light-on { to { opacity: 1; } }
+@keyframes drift { to { background-position-y: var(--drift); } }
+@keyframes cloud-dim { to { opacity: 0.1; } }
+@keyframes stamp { from { opacity: 0; scale: 2; translate: -0.75rem 0; } }
+@keyframes scene-pass { from { translate: 0 -11%; } to { translate: 0 11%; } }
+@keyframes lift { from { opacity: 0; translate: 0 3.25rem; } }
+@keyframes come-up { from { box-shadow: 0 0 0 var(--teal-dark); translate: calc(var(--px) * 2) calc(var(--px) * 2); } }
+@keyframes click-in { from { opacity: 0; translate: 0 2.25rem; } }
+@keyframes here { from, to { color: var(--red); border-top-color: var(--red-bright); background-color: rgba(242, 194, 48, 0.3); } }
+@keyframes lane-across { from { left: var(--lane-pad); } to { left: calc(100% - var(--plane) - var(--lane-pad)); } }
+@keyframes lane-bank { from { rotate: -22deg; } to { rotate: 22deg; } }
+@keyframes lane-settle { from { scale: 1.2; } to { scale: 1; } }
+@keyframes stunt-fly { to { offset-distance: 100%; } }
+@keyframes stunt-seen { from, to { opacity: 1; } }
+@keyframes stunt-unseen { from, to { opacity: 0; } }
+@keyframes birds-climb { to { translate: 0 -26vh; } }
+@keyframes bird-east { from { translate: -14vw 0; } to { translate: 114vw 0; } }
+@keyframes bird-west { from { translate: 114vw 0; } to { translate: -14vw 0; } }
+@keyframes bird-wave { from { translate: 0 calc(var(--rise) * -1); } to { translate: 0 var(--rise); } }
+/* The wings: up, level, down, level. The body is drawn a row higher on the downstroke, so it bobs. */
+@keyframes bird-flap { 0% { translate: 0 0; } 25% { translate: -25% 0; } 50% { translate: -50% 0; } 75%, 100% { translate: -75% 0; } }
+@keyframes bird-glide { 0% { translate: 0 0; } 7% { translate: -25% 0; } 14% { translate: -50% 0; } 21% { translate: -75% 0; } 28% { translate: 0 0; } 35% { translate: -25% 0; } 42% { translate: -50% 0; } 49%, 100% { translate: -75% 0; } }
+@keyframes touch-down { to { top: calc(100vh - var(--runway) * 0.36 - var(--plane) / 2); } }
+@keyframes shadow-in { from { opacity: 0; translate: 1.9rem 2.4rem; } 55% { opacity: 0.4; } to { opacity: 0.45; translate: 0.2rem 0.25rem; } }

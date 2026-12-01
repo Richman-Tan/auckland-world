@@ -261,18 +261,30 @@ One mesh of about ninety coloured boxes (`src/flight/plane.ts`), and one draw ca
 
 ### The page version
 
-<img src="docs/screenshots/page-leg.jpg" alt="The page version part way down: the strip of five numbered stops along the top, 01 Projects pinned on the left, and a project on the right with its screenshot, the figures 449 and 13 set large, and highlighted points" width="720">
+<img src="docs/screenshots/page-leg.jpg" alt="The page version at the Projects leg: a sheet of paper on a morning sky, a wide picture of the Sky Tower from the plane across its head, and beside it the plane from above on a red dotted line, with clouds and birds behind" width="720">
 
-[`/page/`](https://richmantan.dev/page/) is everything the flight says, as one page with no JavaScript at all (`renderPageHtml` in `src/content/renderHtml.ts`, written into `page/index.html` at build time; `src/ui/styles/page.css`). It is laid out as the flight's log:
+[`/page/`](https://richmantan.dev/page/) is everything the flight says, as one page with no JavaScript at all (`renderPageHtml` in `src/content/renderHtml.ts`, written into `page/index.html` at build time; `src/ui/styles/page.css`). It is laid out as the flight's log, and read from top to bottom it is one flight through one day, from before dawn to a landing at night:
 
-- **A hero** with the name set as large as it will go, the role, the pitch and the links, and the icon's own plane crossing it.
+- **A header before dawn.** The name set as large as it will go, the role, the pitch and the links, over stars, a glow on the horizon and the city in silhouette in three layers (`src/content/skylineArt.ts`, the same made-up skyline the title screen draws while the map loads), with the icon's own plane crossing it.
 - **The route** as a strip of the five stops, numbered, that stays at the top of the screen. The stop last jumped to is marked, by `:has(:target)` rather than a script.
-- **One leg a stop.** Its number, name and place stay pinned on the left while its entries scroll past on the right; on a narrow screen they sit above instead.
+- **One leg a stop, each a sheet of paper lying on the sky.** Across its head is the place as the flight sees it at that hour (`scene` on a stop: the Sky Tower at 08:00, Ponsonby Road at noon, the university at 15:30, the Harbour Bridge at sunset, Maungawhau at 22:00; taken with `dev/place.html`). Its number, name and place stay pinned on the left while its entries scroll past on the right; on a narrow screen they sit above instead.
 - **Projects are case studies**: the screenshot first, then what it is and when, the headline figures set large (`stats` on a page of content: only numbers the writing below also states, which a test checks), the writing with its bold phrases highlighted for a reader who skims, any more pictures side by side, the tech as chips and the links as buttons.
 - **Work and study run down a timeline**, the contact stop is a call to action, and the hobbies are a handful of stickers.
-- It prints as a plain document, and holds still for anyone who asks for reduced motion.
+- It prints as a plain document, with no sky.
 
-The layout came from looking at how award-listed portfolios present the same kind of information: a numbered index that stays in reach, a fact row and big figures under each piece of work, the picture before the words.
+<img src="docs/screenshots/page-dusk.jpg" alt="Further down the same page at dusk: the sky gone orange and purple behind the sheet for the Harbour Bridge, whose picture shows the bridge at sunset, and the plane lower on its line" width="720">
+
+**What moves, and how.** Everything below is CSS tied to the scroll position (scroll-driven animations, in Chrome and Edge since 115, Safari since 26 and Firefox since 159), and all of it sits in one block at the end of the stylesheet that a browser without them, a visitor who asked for reduced motion and a printer never enter. For them the page is the same sheets on a still morning sky, with the plane held on a straight line.
+
+- **The sky's light changes leg by leg**, in the flight's own colours for each hour (`src/shared/timeOfDay.ts`): layers that fade in as the next leg arrives (each leg is a named view timeline, and `timeline-scope` lets the sky watch them). Clouds pass at three depths, the nearer the faster.
+- **The plane comes down a lane beside the sheets**, seen from above (`PLANE_TOP_ART`). It is `position: sticky`, so it holds its height while the page passes, and it is moved across the lane by an animation whose timing function is the line itself: `weave()` in `src/content/flightPath.ts` is sampled once into the SVG path that is drawn, into a CSS `linear()` easing for where the plane is across the lane, and into another for how it leans. One curve, so the plane cannot leave the line; a test checks the three agree, and in the browser it sits within a tenth of a pixel of it. (View timelines leave out the room `scroll-padding` keeps clear unless told not to, which put it 30 pixels out until `view-timeline-inset: 0`.)
+- **It loops once.** For one stretch the line is a drawing of its own (`STUNT`: a run of curves drawn by hand, a leaning oval that crosses its own track), and the plane is swapped for one that is moved along that same path with `offset-path`, turning with it. The path is longer than the drawing is tall, so the plane runs ahead of the page on the way in, is carried up the screen as it goes round and settles back after, without the page saying so anywhere.
+- **It lands.** Over the last screen it leaves its height, comes down onto a runway at the foot of the page and runs two thirds of its length, its shadow closing in under it. The line is dead straight for that stretch, so that it need not turn while it is off its usual height.
+- **An altimeter in the route strip counts down** from 450 m to 0 (a registered custom property, shown with a CSS counter), the strip fills in along its lower edge, and it marks the leg being read. Where there is no room for a lane, a small plane rides that edge instead.
+- **Entries lift into place** as they arrive, their pictures come up off the page, their figures click in a step at a time, and each place picture passes more slowly than its sheet.
+- **Birds** are the one thing that goes by the clock rather than the scroll, so the sky is never still: seven of them, each with its own height, size, pace and wingbeat, four of which glide between beats.
+
+The layout came from looking at how award-listed portfolios present the same kind of information: a numbered index that stays in reach, a fact row and big figures under each piece of work, the picture before the words. The motion came from a second look: the best scroll-led flight piece keeps its plane still and moves the world past it, and the portfolios that feel deep get there with layers moving at different speeds, not with 3D.
 
 ### Search and sharing
 

@@ -3,7 +3,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { content } from '../src/content/index';
 import { EMAIL, SITE_URL } from '../src/content/links';
-import { PLANE_ART, PLANE_PAINT, planeRects } from '../src/content/planeArt';
+import { BANK_DEGREES, LOOP, STUNT, bankEasing, weave, weaveEasing, weavePath } from '../src/content/flightPath';
+import { PLANE_ART, PLANE_PAINT, PLANE_TOP_ART, planeRects } from '../src/content/planeArt';
+import { SKYLINE, skylineLayers } from '../src/content/skylineArt';
 import { blockHtml, homeFallbackHtml, inlineHtml, jsonLdScript, renderPageHtml, structuredData } from '../src/content/renderHtml';
 import type { SiteContent } from '../src/content/types';
 
@@ -37,9 +39,10 @@ describe('renderPageHtml', () => {
     expect(route).toContain('<ol>');
     // And each leg carries the same number beside its heading.
     content.stops.forEach((s, i) => {
-      const leg = html.slice(html.indexOf(`<section id="${s.id}"`));
-      expect(leg.slice(0, 400)).toContain(`<p class="leg__no" aria-hidden="true">${String(i + 1).padStart(2, '0')}</p>`);
-      expect(leg.slice(0, 600)).toContain(`<p class="leg__place">${s.place}</p>`);
+      const from = html.indexOf(`<section id="${s.id}"`);
+      const head = html.slice(from, html.indexOf('<div class="leg__body">', from));
+      expect(head).toContain(`<p class="leg__no" aria-hidden="true">${String(i + 1).padStart(2, '0')}</p>`);
+      expect(head).toContain(`<p class="leg__place">${s.place}</p>`);
     });
   });
 
@@ -111,6 +114,107 @@ describe('renderPageHtml', () => {
     // Nothing touches the edge of the tile.
     expect(PLANE_ART[0] + PLANE_ART[15]).toBe('.'.repeat(32));
     for (const row of PLANE_ART) expect(row[0] + row[15]).toBe('..');
+  });
+
+  it('opens every leg with its place as the flight sees it, at an hour that runs on down the page', () => {
+    const clocks: string[] = [];
+    for (const s of content.stops) {
+      const scene = s.scene!;
+      expect(scene, s.id).toBeDefined();
+      const from = html.indexOf(`<section id="${s.id}"`);
+      // The picture comes before the leg's heading, and says what it shows.
+      const head = html.slice(from, html.indexOf('<header class="leg__head">', from));
+      expect(head).toContain(`<figure class="leg__scene"><img src="${scene.src}" alt="`);
+      expect(head).toContain(`<span class="leg__clock">${scene.clock}</span>`);
+      expect(scene.alt.length).toBeGreaterThan(40);
+      expect(scene.src).toMatch(/^\/media\/scene-[a-z]+\.webp$/);
+      // It is the size it says.
+      const img = readFileSync(resolve(import.meta.dirname, '../public', `.${scene.src}`));
+      expect(img.toString('ascii', 12, 16)).toBe('VP8 ');
+      expect([img.readUInt16LE(26) & 0x3fff, img.readUInt16LE(28) & 0x3fff]).toEqual([scene.width, scene.height]);
+      clocks.push(scene.clock);
+    }
+    // One day, in order: each leg is later than the one before.
+    expect(clocks).toEqual([...clocks].sort());
+    expect(new Set(clocks).size).toBe(clocks.length);
+  });
+
+  it('lays the legs on a sky and flies the plane down beside them, all of it decoration', () => {
+    const descent = html.slice(html.indexOf('<div class="descent">'));
+    expect(descent).toContain('<main id="main">');
+    expect(descent).toContain('<footer id="credits">');
+    // The sky, the lane and the header's city say nothing to a screen reader.
+    for (const cls of ['sky', 'lane', 'hero__city', 'hero__sky']) expect(html).toMatch(new RegExp(`<div class="${cls}" aria-hidden="true"`));
+    expect(html).toContain('<span class="route__alt" aria-hidden="true"></span>');
+    expect(html).toMatch(/<span class="route__plane" aria-hidden="true"><svg class="route__craft"/);
+    // The line is drawn from the same curve the plane is moved by.
+    expect(html).toContain(`<svg class="lane__line" viewBox="0 0 100 1000" preserveAspectRatio="none" focusable="false"><path d="${weavePath()}" vector-effect="non-scaling-stroke"/></svg>`);
+    const lane = html.slice(html.indexOf('<div class="lane"'), html.indexOf('<svg class="lane__line"'));
+    expect(lane).toContain(`--weave:${weaveEasing()}`);
+    expect(lane).toContain(`--bank:${bankEasing()}`);
+    // And the loop: one path, drawn and flown.
+    expect(lane).toContain(`--stunt-path:path('${STUNT.d}')`);
+    expect(html).toContain(`<svg class="lane__stunt-line" viewBox="0 0 ${STUNT.width} ${STUNT.height}" focusable="false"><path d="${STUNT.d}"`);
+    // Two planes from above: the one that holds its height, and the one that flies the loop.
+    const top = `<svg class="lane__craft" viewBox="0 0 16 16" shape-rendering="crispEdges" focusable="false">${planeRects(PLANE_TOP_ART)}</svg>`;
+    expect(html.split(top)).toHaveLength(3);
+    expect(html.match(/<b class="bird"><span><\/span><\/b>/g)).toHaveLength(7);
+  });
+
+  it('draws the plane from above as its own mirror image, on the same grid', () => {
+    expect(PLANE_TOP_ART).toHaveLength(16);
+    for (const row of PLANE_TOP_ART) {
+      expect(row).toHaveLength(16);
+      expect([...row].reverse().join('')).toBe(row);
+      for (const ch of row) expect(ch === '.' || ch in PLANE_PAINT).toBe(true);
+    }
+  });
+
+  it('stands the city along the foot of the header in three layers that line up', () => {
+    const layers = skylineLayers();
+    for (const name of ['far', 'mid', 'near'] as const) {
+      expect(html).toContain(`<svg class="hero__layer hero__layer--${name}" viewBox="0 0 ${SKYLINE.width} ${SKYLINE.height}" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" focusable="false">${layers[name]}</svg>`);
+      // Nothing is drawn outside the picture.
+      for (const [, x, y, w, h] of layers[name].matchAll(/M(-?\d+) (-?\d+)h(-?\d+)v(-?\d+)/g)) {
+        expect(Number(x)).toBeGreaterThanOrEqual(0);
+        expect(Number(x) + Number(w)).toBeLessThanOrEqual(SKYLINE.width);
+        expect(Number(y)).toBeGreaterThanOrEqual(0);
+        expect(Number(y) + Number(h)).toBeLessThanOrEqual(SKYLINE.height);
+      }
+    }
+    // The tower's light is the highest thing in it, and there are lit windows.
+    expect(layers.near).toMatch(/<path class="hero__beacon" d="M\d+ [0-9]h1v1h-1z"\/>/);
+    expect((layers.near.match(/class="hero__lit" d="([^"]+)"/)?.[1].match(/M/g) ?? []).length).toBeGreaterThan(20);
+  });
+
+  it('keeps everything that moves inside one block that older browsers, reduced motion and print skip', () => {
+    const css = file('src/ui/styles/page.css');
+    const at = css.indexOf('@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%)');
+    expect(at).toBeGreaterThan(0);
+    const still = css.slice(0, at);
+    // Above the block: no scroll timelines, and nothing set going except the header's plane, which asks first.
+    expect(still).not.toMatch(/animation-timeline|animation-range|view-timeline|timeline-scope/);
+    expect(still.match(/animation:/g)).toHaveLength(1);
+    expect(still).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.hero__sky \{ animation:/);
+    const moving = css.slice(at);
+    expect(moving).toMatch(/^@supports [^{]+\{\s*@media screen and \(prefers-reduced-motion: no-preference\) \{/);
+    // The block closes before the keyframes, which do nothing by themselves.
+    const end = moving.indexOf('\n}\n');
+    expect(moving.slice(end)).not.toMatch(/animation-timeline|animation:/);
+    expect(moving.slice(end)).toContain('@keyframes lane-across');
+    // The numbers the stylesheet shares with the curve.
+    expect(css).toContain(`@keyframes lane-bank { from { rotate: -${BANK_DEGREES}deg; } to { rotate: ${BANK_DEGREES}deg; } }`);
+    expect(css).toContain(`--stunt-h: calc(${STUNT.height}px * var(--k))`);
+    expect(css).toContain(`width: calc(${STUNT.width}px * var(--k))`);
+    expect(css).toContain(`- ${STUNT.lineX}px * var(--k))`);
+    expect(css).toContain(`.lane__stunt-space { position: absolute; left: 0; top: 0; width: ${STUNT.width}px; height: ${STUNT.height}px;`);
+    // Print has no sky, no lane and no pictures of places.
+    expect(css).toMatch(/@media print \{[\s\S]*\.sky, \.lane, \.leg__scene \{ display: none; \}/);
+    // The legs the sky and the route watch are real ones.
+    for (const [, id] of css.matchAll(/^\s+#([a-z]+) \{ view-timeline-name:/gm)) expect(content.stops.map((s) => s.id)).toContain(id);
+    expect([...css.matchAll(/^\s+#([a-z]+) \{ view-timeline-name:/gm)]).toHaveLength(content.stops.length);
+    void LOOP;
+    void weave;
   });
 
   it('is styled with no script and no outside address, and has rules for print and for reduced motion', () => {

@@ -22,6 +22,7 @@ export const stops: Stop[] = [
     beacon: { at: { kind: 'landmark', id: 'skyTower' }, height: { ref: 'anchor', metres: 108 }, color: 'pohutukawa', icon: 'code', triggerRadius: 220, orbitRadius: 240 },
     briefing: projectPages,
     experiences: [{ kind: 'briefing' }, { kind: 'room', roomId: 'skydeck', status: 'live', label: 'Sky Deck' }],
+    scene: { src: '/media/scene-projects.webp', alt: 'The plane over the city centre in morning light, heading for the Sky Tower and the beacon above it, the harbour to the left', width: 1440, height: 600, clock: '08:00', caption: 'Over the city, for the Sky Tower' },
   },
   {
     id: 'work',
@@ -33,6 +34,7 @@ export const stops: Stop[] = [
     beacon: { at: { kind: 'geo', lat: -36.856975, lon: 174.747333 }, height: { ref: 'ground', metres: 30 }, color: 'kowhai', icon: 'briefcase', triggerRadius: 180, orbitRadius: 200 },
     briefing: workPages,
     experiences: [{ kind: 'briefing' }, { kind: 'room', roomId: 'office', status: 'planned' }],
+    scene: { src: '/media/scene-work.webp', alt: 'The plane at noon over the red roofs of Ponsonby, a beacon standing over Ponsonby Road ahead', width: 1440, height: 600, clock: '12:00', caption: 'Along Ponsonby Road' },
   },
   {
     id: 'study',
@@ -44,6 +46,7 @@ export const stops: Stop[] = [
     beacon: { at: { kind: 'geo', lat: -36.8523, lon: 174.7698 }, height: { ref: 'ground', metres: 30 }, color: 'harbour', icon: 'cap', triggerRadius: 180, orbitRadius: 200 },
     briefing: studyPages,
     experiences: [{ kind: 'briefing' }],
+    scene: { src: '/media/scene-study.webp', alt: 'The plane in afternoon light over the university, its beacon ahead, the city towers to the left and the port and Rangitoto beyond', width: 1440, height: 600, clock: '15:30', caption: 'Over the university' },
   },
   {
     id: 'talk',
@@ -54,6 +57,7 @@ export const stops: Stop[] = [
     beacon: { at: { kind: 'landmark', id: 'harbourBridgeTop' }, height: { ref: 'anchor', metres: 6 }, color: 'cream', icon: 'chat', triggerRadius: 200, orbitRadius: 220 },
     briefing: contactPages,
     experiences: [{ kind: 'briefing' }, { kind: 'chat', topicsId: 'main', backend: 'remote', status: 'live' }],
+    scene: { src: '/media/scene-talk.webp', alt: 'The plane low over the harbour at sunset, the Harbour Bridge across the water ahead with a beacon over its arch', width: 1440, height: 600, clock: '18:00', caption: 'Up the harbour, for the bridge' },
   },
   {
     id: 'offclock',
@@ -65,5 +69,6 @@ export const stops: Stop[] = [
     beacon: { at: { kind: 'geo', lat: -36.87805, lon: 174.76452 }, height: { ref: 'ground', metres: 10 }, color: 'volcanic', icon: 'peak', triggerRadius: 220, orbitRadius: 240 },
     briefing: offclockPages,
     experiences: [{ kind: 'briefing' }],
+    scene: { src: '/media/scene-offclock.webp', alt: 'The plane at night over the suburbs, coming up on the dark cone of Maungawhau with a beacon on its summit, under a sky full of stars', width: 1440, height: 600, clock: '22:00', caption: 'To Maungawhau, by starlight' },
   },
 ];

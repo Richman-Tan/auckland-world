@@ -31,6 +31,12 @@ export interface Media {
   caption?: string;
 }
 
+/** A wide picture of a stop's place, taken from the flight at one time of its day. */
+export interface Scene extends Media {
+  /** The time on the clock in the picture, as the flight's own day has it: "08:00". */
+  clock: string;
+}
+
 /** Text supports inline **bold** and [label](https://...) links only. */
 export type Block =
   | { type: 'text'; text: string }
@@ -87,6 +93,8 @@ export interface Stop {
   beacon: Beacon;
   briefing: Page[];
   experiences: Experience[];
+  /** The place as the flight sees it, across the top of the stop's leg on the read-as-page view. */
+  scene?: Scene;
 }
 
 export interface Profile {
