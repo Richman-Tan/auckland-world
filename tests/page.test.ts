@@ -325,10 +325,26 @@ describe('what crawlers and script-less visitors get', () => {
     const page = file('page/index.html');
     expect(home).toContain(`<link rel="canonical" href="${SITE_URL}/" />`);
     expect(page).toContain(`<link rel="canonical" href="${SITE_URL}/page/" />`);
-    for (const html of [home, page]) {
-      expect(html).toContain(`content="${SITE_URL}/og.jpg"`);
+    // Each has its own picture for a link preview, both at the size the tags give.
+    for (const [html, card] of [
+      [home, 'og.jpg'],
+      [page, 'og-page.jpg'],
+    ] as const) {
+      expect(html).toContain(`<meta property="og:image" content="${SITE_URL}/${card}" />`);
+      expect(html).toContain(`<meta name="twitter:image" content="${SITE_URL}/${card}" />`);
+      expect(html).toContain('<meta property="og:image:width" content="1200" />');
+      expect(html).toContain('<meta property="og:image:height" content="630" />');
+      expect(html).toMatch(/<meta property="og:image:alt" content="[^"]{40,}" \/>/);
       expect(html).toContain('<!--JSONLD-->');
+      // A JPEG says its size in the frame header (marker FFC0 or FFC2): height, then width.
+      const jpeg = readFileSync(resolve(import.meta.dirname, '../public', card));
+      let at = 2;
+      while (at < jpeg.length && !(jpeg[at] === 0xff && (jpeg[at + 1] === 0xc0 || jpeg[at + 1] === 0xc2))) at += 2 + jpeg.readUInt16BE(at + 2);
+      expect([jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)], card).toEqual([1200, 630]);
+      // Small enough that a preview does not time out fetching it.
+      expect(jpeg.length).toBeLessThan(300_000);
     }
+    expect(page).not.toContain(`${SITE_URL}/og.jpg`);
     expect(home).toContain('<!--HOME-->');
     const locs = [...file('public/sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(locs).toEqual([`${SITE_URL}/`, `${SITE_URL}/page/`]);

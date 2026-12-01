@@ -294,6 +294,7 @@ The flight is a canvas, so what a crawler or a script-less browser needs is put 
 - `index.html` gets a summary inside `<noscript>`: who this is, and a link to every stop on `/page/`.
 - Both pages get schema.org data (a `Person` and a `WebSite`) in the head. It carries only what the site already says, and no contact address.
 - `public/sitemap.xml` lists the two pages and `public/robots.txt` points at it and keeps crawlers off `/api/`.
+- Each page has its own picture for a link preview, 1200 by 630: `public/og.jpg` for the flight (`dev/og.html`) and `public/og-page.jpg` for the page version, which is that page's own header (`dev/og-page.html`).
 - `public/googlec206d6d9faa205c9.html` and the `google-site-verification` meta tag in `index.html` each prove ownership of the site to Google Search Console. Leave them where they are: Google re-checks, and the property is unverified again if both go.
 
 The site's address is `SITE_URL` in `src/content/links.ts`; a test checks that the canonical links, the sitemap and `robots.txt` all agree with it.
@@ -328,7 +329,7 @@ If the visitor closes the tab mid-answer, the request to Claude is aborted so no
 
 ### Sky Deck
 
-Near the Sky Tower (or from the projects briefing) press E to land inside the pod. Walk with the flight controls; the screens on the core play short muted loops from `public/media/skydeck/`, and facing one shows a prompt that opens that project's briefing page beside it. Esc closes the page, Esc again (or the lift, or Leave) puts you back in the plane on the holding circle.
+Near the Sky Tower (or from the projects briefing) press E to land inside the pod. Walk with the flight controls; the screens on the core play short muted loops from `public/media/skydeck/` (Hollowtide's is a stretch of its own fly-through, drawn a frame at a time by its test harness: `dev/hollowtide-clip.mjs`), and facing one shows a prompt that opens that project's briefing page beside it. Esc closes the page, Esc again (or the lift, or Leave) puts you back in the plane on the holding circle.
 
 - Screens, their pages and videos are listed in `SKY_DECK_SPOTS` (`src/room/layout.ts`); a test checks each one points at a real projects page.
 - Nothing for the room is downloaded until the first visit.

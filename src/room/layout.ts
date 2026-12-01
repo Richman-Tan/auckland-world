@@ -47,7 +47,8 @@ export const SKY_DECK_SPOTS: Hotspot[] = [
   { id: 'lift', kind: 'lift', facet: 4, title: 'Lift', action: 'Take the lift back to the plane' },
   { id: 'chudvents', kind: 'screen', facet: 6, title: 'Chudvents', action: 'Read about Chudvents', pageId: 'chudvents', video: '/media/skydeck/chudvents.mp4' },
   { id: 'this-site', kind: 'screen', facet: 9, title: 'This site', action: 'Read about this site', pageId: 'this-site', video: '/media/skydeck/this-site.mp4' },
-  // Beside this site's screen: the other one that draws a world. Its clip is five of its own pictures, drifting.
+  // Beside this site's screen: the other one that draws a world. Its clip is a stretch of its own
+  // fly-through, drawn a frame at a time by its test harness (dev/hollowtide-clip.mjs).
   { id: 'hollowtide', kind: 'screen', facet: 10, title: 'Hollowtide', action: 'Read about Hollowtide', pageId: 'hollowtide', video: '/media/skydeck/hollowtide.mp4' },
 ];
 
