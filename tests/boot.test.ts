@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bootScript, withMapVersion } from '../scripts/vite/pagePrerender';
 import { type MapMeta, mapFileUrl } from '../src/shared/mapFormat';
@@ -258,6 +259,16 @@ describe('the skyline that goes up while the map loads', () => {
 });
 
 describe('the reveal', () => {
+  it('is asked for wherever the world is drawn, so a first frame drawn inside a room still ends the loading picture', () => {
+    // The room draws its own frames and returns early. A link straight into it (or a reload while
+    // standing in it) once left the loading picture up for good, because only the flight's frames
+    // reported that the city had been drawn.
+    const app = readFileSync(resolve(import.meta.dirname, '../src/app/app.ts'), 'utf8');
+    const draws = [...app.matchAll(/l\.world\.render\(/g)];
+    expect(draws.length).toBeGreaterThanOrEqual(2);
+    for (const d of draws) expect(app.slice(d.index, d.index! + 260)).toContain('firstFrameDrawn(l, time);');
+    expect(app.match(/void ui\.reveal\(\)/g)).toHaveLength(1);
+  });
   it('uses each dither level once in every 4 x 4 cell', () => {
     const seen = new Set<number>();
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) seen.add(bayer4(x, y));

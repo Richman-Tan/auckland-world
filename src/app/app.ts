@@ -715,6 +715,17 @@ export function startApp(): void {
   };
   /** When the live city was first shown (frame clock, seconds); the title camera eases in from then. */
   let revealedAt: number | null = null;
+  /**
+   * Called after every frame that has drawn the world, from wherever it was drawn (the flight or a
+   * room). The first time, the city has now really been drawn (the first frame is the one that
+   * uploads everything): the boot scene gives way to it, and what makes it hold up close is fetched.
+   */
+  function firstFrameDrawn(l: Loaded, time: number): void {
+    if (revealedAt !== null) return;
+    revealedAt = time;
+    void ui.reveal();
+    l.world.startDetail();
+  }
 
   function controlsFor(l: Loaded): Controls {
     if (state.kind === 'autopilot' && autopilot) return autopilot.update(l.sim.state, l.world.query);
@@ -821,6 +832,8 @@ export function startApp(): void {
       l.plane.object.visible = false;
       l.world.update(dt, time, l.deck.camera);
       l.world.render(l.deck.camera);
+      // A link straight into the room (or a reload while standing in it) draws its first frame here.
+      firstFrameDrawn(l, time);
       return;
     }
 
@@ -928,14 +941,7 @@ export function startApp(): void {
     l.plane.update(renderPose, time);
     l.world.update(dt, time, l.camera.camera);
     l.world.render(l.camera.camera);
-    if (revealedAt === null) {
-      // The city has now really been drawn (the first frame is the one that uploads everything):
-      // let the boot scene give way to it.
-      revealedAt = time;
-      void ui.reveal();
-      // Now that there is something to look at, fetch what makes it hold up close.
-      l.world.startDetail();
-    }
+    firstFrameDrawn(l, time);
 
     // Telemetry
     placeTimer -= dt;

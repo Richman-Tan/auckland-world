@@ -205,10 +205,11 @@ body:has(#offclock:target) .route a[href='#offclock'] { border-top-color: var(--
   background-size: 67px 67px, 41px 41px, auto; background-position: 12px 20px, 5px 9px, 0 0;
 }
 /* Clouds at three depths: the same two clouds, drawn larger and passing faster the nearer they are. */
-.sky__clouds { background-repeat: repeat; background-image: var(--cloud); }
-.sky__clouds--far { --drift: -35vh; background-size: 23rem auto; background-position: 2rem 1rem; opacity: 0.45; }
-.sky__clouds--mid { --drift: -130vh; background-size: 37rem auto; background-position: -9rem 6rem; opacity: 0.7; }
-.sky__clouds--near { --drift: -300vh; background-size: 59rem auto; background-position: 13rem 15rem; opacity: 0.95; }
+.sky__clouds { background-repeat: repeat; background-image: var(--cloud), var(--cloud); }
+/* Each layer is the drawing twice, at two sizes that share no simple multiple, so no row of the same cloud lines up across the sky. */
+.sky__clouds--far { --drift: -35vh; background-size: 23rem auto, 31rem auto; background-position-x: 2rem, 17rem; background-position-y: 1rem; opacity: 0.45; }
+.sky__clouds--mid { --drift: -130vh; background-size: 37rem auto, 53rem auto; background-position-x: -9rem, 21rem; background-position-y: 6rem; opacity: 0.7; }
+.sky__clouds--near { --drift: -300vh; background-size: 59rem auto, 83rem auto; background-position-x: 13rem, -31rem; background-position-y: 15rem; opacity: 0.95; }
 
 /* ---- the lane: the line the plane follows down, the plane, and the runway at the foot */
 .lane { display: none; }
@@ -353,7 +354,7 @@ footer a:focus-visible { outline-color: var(--kowhai); }
   .leg__pitch { max-width: none; }
   .leg--lead .leg__head { display: none; }
   .leg__scene { aspect-ratio: 2.2 / 1; }
-  .leg__scene figcaption { bottom: 0.75rem; }
+  .leg__scene figcaption { bottom: 0.6rem; right: var(--pad); width: fit-content; max-width: calc(100% - 2 * var(--pad)); padding: 0.3rem 0.55rem; font-size: 0.62rem; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hero__sky { bottom: auto; top: 1rem; right: 0.75rem; width: 6.5rem; }
   .hero__sky::before { display: none; }
 }
@@ -378,13 +379,16 @@ footer a:focus-visible { outline-color: var(--kowhai); }
   .hero h1, .leg--contact .entry:first-child h3, footer strong, footer h2 { color: #000; text-shadow: none; }
   .hero h1 { font-size: 40pt; }
   .hero__place, .hero__role, .hero__tag, .leg--contact .entry:first-child .kicker, .leg--contact .entry:first-child .subtitle { color: #000; }
-  .hero .btn, .btn, .leg--contact .entry:first-child .btn { color: #000; background: none; border: 1px solid #000; box-shadow: none; min-height: 0; padding: 0.15rem 0.4rem; }
+  /* Every button, the filled ones too: a printer that leaves backgrounds out would leave their white words on white. */
+  .hero .btn, .btn, .btn.primary, .hero .btn.primary, .leg--contact .entry:first-child .btn, .leg--contact .entry:first-child .btn.primary { color: #000; background: none; border: 1px solid #000; box-shadow: none; min-height: 0; padding: 0.15rem 0.4rem; }
   main { padding: 0; }
   .leg { display: block; padding: 1rem 0; background: none; border: 0; border-top: 1px solid #000; box-shadow: none; }
   .leg__head { position: static; margin-bottom: 0.75rem; }
   .leg__no { display: none; }
   .leg__head h2 { margin-top: 0; break-after: avoid; }
-  .entry { break-inside: avoid; }
+  /* An entry may run over a page (holding a long one together leaves half a page empty before it): its pieces may not, and a heading stays with what it heads. */
+  .leg__head, .meta, .entry h3, .subtitle, .entry__text p.q { break-after: avoid; }
+  figure, .stats div, .entry__text li, dl.facts div, ul.tags, ul.links { break-inside: avoid; }
   .entry + .entry { margin-top: 1.25rem; padding-top: 1.25rem; }
   figure img, .shot img { box-shadow: none; border: 1px solid #999; }
   .stats dd, .period, .kicker, .leg__place, a { color: #000; }
