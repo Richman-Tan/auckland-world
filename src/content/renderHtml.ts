@@ -5,7 +5,7 @@
  */
 import { LOOP, STUNT, bankEasing, weave, weaveEasing, weavePath } from './flightPath';
 import { PLANE_TOP_ART, planeRects } from './planeArt';
-import { SKYLINE, skylineLayers } from './skylineArt';
+import { SKYLINE, STARS, skylineLayers, starField } from './skylineArt';
 import type { Block, Link, Media, Page, SiteContent, Stop } from './types';
 
 export function esc(s: string): string {
@@ -157,6 +157,11 @@ function cityHtml(): string {
   return `<div class="hero__city" aria-hidden="true">${layer('far')}${layer('mid')}${layer('near')}</div>`;
 }
 
+/** The sky over that city: the stars, two that fall, and two clouds going by. All of it is there to move. */
+function nightHtml(): string {
+  return `<div class="hero__night" aria-hidden="true"><svg class="hero__stars" viewBox="0 0 ${STARS.width} ${STARS.height}" preserveAspectRatio="xMidYMin slice" shape-rendering="crispEdges" focusable="false">${starField()}</svg><i class="hero__shoot"></i><i class="hero__shoot hero__shoot--late"></i><i class="hero__cloud"></i><i class="hero__cloud hero__cloud--low"></i></div>`;
+}
+
 /**
  * Seven birds. Each is two boxes: the outer one crosses the sky, the inner one rises and falls
  * and holds the wings. The stylesheet gives every bird its own height, size, pace and wingbeat.
@@ -210,6 +215,7 @@ export function renderPageHtml(c: SiteContent): string {
     .join('');
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="hero">
+${nightHtml()}
 ${cityHtml()}
 <div class="hero__in">
 <p class="hero__place"><span class="pin" aria-hidden="true"></span>${esc(p.location)}</p>

@@ -5,7 +5,7 @@ import { content } from '../src/content/index';
 import { EMAIL, SITE_URL } from '../src/content/links';
 import { BANK_DEGREES, LOOP, STUNT, bankEasing, weave, weaveEasing, weavePath } from '../src/content/flightPath';
 import { PLANE_ART, PLANE_PAINT, PLANE_TOP_ART, planeRects } from '../src/content/planeArt';
-import { SKYLINE, skylineLayers } from '../src/content/skylineArt';
+import { SKYLINE, STARS, STAR_GROUPS, WINDOW_GROUPS, skylineLayers, starField } from '../src/content/skylineArt';
 import { blockHtml, homeFallbackHtml, inlineHtml, jsonLdScript, renderPageHtml, structuredData } from '../src/content/renderHtml';
 import type { SiteContent } from '../src/content/types';
 
@@ -144,7 +144,7 @@ describe('renderPageHtml', () => {
     expect(descent).toContain('<main id="main">');
     expect(descent).toContain('<footer id="credits">');
     // The sky, the lane and the header's city say nothing to a screen reader.
-    for (const cls of ['sky', 'lane', 'hero__city', 'hero__sky']) expect(html).toMatch(new RegExp(`<div class="${cls}" aria-hidden="true"`));
+    for (const cls of ['sky', 'lane', 'hero__night', 'hero__city', 'hero__sky']) expect(html).toMatch(new RegExp(`<div class="${cls}" aria-hidden="true"`));
     expect(html).toContain('<span class="route__alt" aria-hidden="true"></span>');
     expect(html).toMatch(/<span class="route__plane" aria-hidden="true"><svg class="route__craft"/);
     // The line is drawn from the same curve the plane is moved by.
@@ -182,20 +182,63 @@ describe('renderPageHtml', () => {
         expect(Number(y) + Number(h)).toBeLessThanOrEqual(SKYLINE.height);
       }
     }
-    // The tower's light is the highest thing in it, and there are lit windows.
+    // The tower's light is the highest thing in it.
     expect(layers.near).toMatch(/<path class="hero__beacon" d="M\d+ [0-9]h1v1h-1z"\/>/);
-    expect((layers.near.match(/class="hero__lit" d="([^"]+)"/)?.[1].match(/M/g) ?? []).length).toBeGreaterThan(20);
+    expect(layers.near).toContain('<path class="hero__pod" d="M');
+    // The front row's lit windows come in groups, none of them empty, so that each can keep its own hours.
+    const groups = [...layers.near.matchAll(/<path class="hero__lit" d="([^"]*)"\/>/g)].map((m) => (m[1].match(/M/g) ?? []).length);
+    expect(groups).toHaveLength(WINDOW_GROUPS);
+    for (const n of groups) expect(n).toBeGreaterThanOrEqual(8);
+    expect([...layers.mid.matchAll(/<path class="hero__lit hero__lit--far" d="M/g)]).toHaveLength(2);
+  });
+
+  it('scatters the stars in groups, thicker towards the top of the sky', () => {
+    const stars = starField();
+    expect(html).toContain(`<svg class="hero__stars" viewBox="0 0 ${STARS.width} ${STARS.height}" preserveAspectRatio="xMidYMin slice" shape-rendering="crispEdges" focusable="false">${stars}</svg>`);
+    const paths = [...stars.matchAll(/<path d="([^"]*)"\/>/g)].map((m) => m[1]);
+    expect(paths).toHaveLength(STAR_GROUPS);
+    const ys: number[] = [];
+    for (const d of paths) {
+      const boxes = [...d.matchAll(/M(\d+) (\d+)h(\d+)v(\d+)/g)];
+      // Enough in every group that none of them twinkling is one star blinking alone.
+      expect(boxes.length).toBeGreaterThanOrEqual(8);
+      for (const [, x, y, w, h] of boxes) {
+        expect(Number(x) + Number(w)).toBeLessThanOrEqual(STARS.width);
+        expect(Number(y) + Number(h)).toBeLessThanOrEqual(STARS.height);
+        ys.push(Number(y));
+      }
+    }
+    // None down in the glow on the horizon, and more in the top half of where they are than the bottom.
+    expect(Math.max(...ys)).toBeLessThan(STARS.height * 0.78);
+    const mid = Math.max(...ys) / 2;
+    expect(ys.filter((y) => y < mid).length).toBeGreaterThan(ys.filter((y) => y >= mid).length);
+    // The stylesheet gives every group but the first its own pace.
+    const css = file('src/ui/styles/page.css');
+    for (let n = 2; n <= STAR_GROUPS; n++) expect(css).toMatch(new RegExp(`\\.hero__stars path:nth-child\\(${n}\\) \\{ --pace: [\\d.]+s; --from: -[\\d.]+s; \\}`));
+    expect(css).toContain('.hero__stars path:nth-child(1) { animation: none; }');
+    // And each group of windows after the first its own hours (the layer's first path is the buildings).
+    for (let n = 3; n <= WINDOW_GROUPS + 1; n++) expect(css).toMatch(new RegExp(`\\.hero__lit:nth-of-type\\(${n}\\) \\{ animation: lights-(out|on) \\d+s step-end`));
   });
 
   it('keeps everything that moves inside one block that older browsers, reduced motion and print skip', () => {
     const css = file('src/ui/styles/page.css');
     const at = css.indexOf('@supports (animation-timeline: view()) and (animation-range: entry 0% cover 50%)');
     expect(at).toBeGreaterThan(0);
-    const still = css.slice(0, at);
-    // Above the block: no scroll timelines, and nothing set going except the header's plane, which asks first.
-    expect(still).not.toMatch(/animation-timeline|animation-range|view-timeline|timeline-scope/);
-    expect(still.match(/animation:/g)).toHaveLength(1);
-    expect(still).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.hero__sky \{ animation:/);
+    const above = css.slice(0, at);
+    // Above the block: no scroll timelines at all.
+    expect(above).not.toMatch(/animation-timeline|animation-range|view-timeline|timeline-scope/);
+    // And nothing set going by the clock either, except in the header's own block, which asks first.
+    const open = '@media (prefers-reduced-motion: no-preference) {\n';
+    const from = above.indexOf(open);
+    expect(from).toBeGreaterThan(0);
+    expect(above.indexOf(open, from + 1)).toBe(-1);
+    const to = above.indexOf('\n}\n', from);
+    const header = above.slice(from, to);
+    const still = above.slice(0, from) + above.slice(to);
+    expect(still).not.toMatch(/animation:|animation-name/);
+    // In it: the plane, the stars, the lights. Every one of them goes on for ever, which is why it asks.
+    for (const what of ['.hero__sky {', '.hero__stars path {', '.hero__shoot {', '.hero__cloud {', '.hero__beacon {', '.hero__pod {']) expect(header).toContain(what);
+    for (const [, decl] of header.matchAll(/animation: ([^;]+);/g)) if (decl !== 'none') expect(decl, decl).toContain('infinite');
     const moving = css.slice(at);
     expect(moving).toMatch(/^@supports [^{]+\{\s*@media screen and \(prefers-reduced-motion: no-preference\) \{/);
     // The block closes before the keyframes, which do nothing by themselves.

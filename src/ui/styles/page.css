@@ -41,6 +41,8 @@
   --foot: 2.5rem;
   /* The runway at the foot of the lane. Short enough that its threshold can reach the plane's height. */
   --runway: min(24rem, 50vh);
+  /* Two clouds, one large and one small: tiled for the sky's three layers, and used as a stencil for the header's. */
+  --cloud: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 110' shape-rendering='crispEdges'%3E%3Cg fill='%23fdf6e3'%3E%3Crect x='16' y='10' width='12' height='2'/%3E%3Crect x='12' y='12' width='20' height='2'/%3E%3Crect x='36' y='12' width='8' height='2'/%3E%3Crect x='10' y='14' width='36' height='2'/%3E%3Crect x='8' y='16' width='40' height='2'/%3E%3Crect x='76' y='64' width='8' height='2'/%3E%3Crect x='72' y='66' width='18' height='2'/%3E%3Crect x='70' y='68' width='24' height='2'/%3E%3C/g%3E%3Cg fill='%23c5d6d8'%3E%3Crect x='10' y='18' width='36' height='2'/%3E%3Crect x='72' y='70' width='20' height='2'/%3E%3C/g%3E%3C/svg%3E");
 }
 @media (min-width: 56rem) { :root { --lane: clamp(6rem, 16vw, 18rem); } }
 
@@ -84,20 +86,20 @@ ul.links { list-style: none; padding: 0; margin: 1.5rem 0 0; display: flex; flex
 
 /* ---- the hero: who is flying, over the city just before dawn. The day the page flies through starts here. */
 .hero { position: relative; overflow: hidden; color: var(--cream); background: linear-gradient(#0b1226 0%, #141f45 46%, #3b3a70 74%, #a8687a 91%, #f4a981 100%); }
-/* Stars, thinning out towards the light. */
-.hero::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background-image: radial-gradient(rgba(232, 236, 255, 0.8) 1px, transparent 1.5px), radial-gradient(rgba(232, 236, 255, 0.45) 1px, transparent 1.5px);
-  background-size: 67px 67px, 41px 41px; background-position: 12px 20px, 5px 9px;
-  -webkit-mask-image: linear-gradient(#000 25%, transparent 72%); mask-image: linear-gradient(#000 25%, transparent 72%);
-}
+/* The sky: stars scattered by hand (skylineArt.ts), in groups so that each can keep its own time. */
+.hero__night { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hero__stars { position: absolute; inset: 0; width: 100%; height: 100%; fill: #e8ecff; }
+.hero__stars path:nth-child(3n) { opacity: 0.6; }
+/* Two that fall, and two clouds a shade lighter than the night: all four only where things move. */
+.hero__shoot, .hero__cloud { display: none; }
 /* The city in silhouette: far hills, a back row, a front row with the tower. Three pictures, one on another. */
 .hero__city { position: absolute; left: 0; right: 0; bottom: 0; height: min(calc(100vw * 50 / 360), 24rem); pointer-events: none; }
 .hero__layer { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero__layer--far { fill: #4a4a80; }
 .hero__layer--mid { fill: #232d5c; }
 .hero__layer--near { fill: #0c1530; }
-.hero__lit { fill: var(--kowhai); opacity: 0.9; }
+.hero__lit, .hero__pod { fill: var(--kowhai); opacity: 0.9; }
+.hero__lit--far { fill: #e9b96a; opacity: 0.55; }
 .hero__beacon { fill: var(--red-bright); }
 .hero__in { position: relative; z-index: 1; max-width: calc(var(--wide) + var(--lane)); margin: 0 auto; padding: clamp(2.25rem, 6vw, 4.5rem) var(--gutter) calc(clamp(2.5rem, 6vw, 4.5rem) + min(8vw, 7rem)); }
 .hero__place { display: flex; align-items: center; gap: 0.7rem; font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244, 236, 216, 0.82); }
@@ -118,12 +120,50 @@ ul.links { list-style: none; padding: 0; margin: 1.5rem 0 0; display: flex; flex
 /* The plane, crossing the lower right of the hero with its trail behind it. */
 .hero__sky { position: absolute; right: clamp(1rem, 7vw, 7rem); bottom: clamp(1.5rem, 6vw, 4.5rem); width: clamp(8rem, 24vw, 19rem); aspect-ratio: 1; pointer-events: none; }
 /* A short trail, fading out behind it before it can run under the words. */
-.hero__sky::before { content: ''; position: absolute; right: 96%; top: 52%; width: clamp(3rem, 13vw, 11rem); border-top: var(--px) dashed rgba(244, 236, 216, 0.3); -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
+.hero__sky::before { content: ''; position: absolute; right: 96%; top: 52%; width: clamp(3rem, 13vw, 11rem); height: var(--px); background: repeating-linear-gradient(90deg, rgba(244, 236, 216, 0.34) 0 8px, transparent 8px 16px); -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); }
 .hero__plane { display: block; width: 100%; height: 100%; }
+/*
+ * The header is never still, for anyone who has not asked for stillness. None of this waits on the
+ * scroll: it goes by the clock. Stars twinkle a group at a time, each group at its own pace (in
+ * steps, as pixels do), and now and then one falls; windows go dark and light up again a few at a
+ * time; the tower's light blinks and its crown changes colour; two clouds go by; and the plane
+ * bobs, its trail streaming back.
+ */
 @media (prefers-reduced-motion: no-preference) {
   .hero__sky { animation: page-bob 2.4s steps(3) infinite alternate; }
+  .hero__sky::before { animation: trail 0.5s linear infinite; }
+  .hero__stars path { animation: twinkle var(--pace) steps(3, jump-none) var(--from) infinite alternate; }
+  .hero__stars path:nth-child(1) { animation: none; }
+  .hero__stars path:nth-child(2) { --pace: 1.9s; --from: -0.4s; }
+  .hero__stars path:nth-child(3) { --pace: 2.7s; --from: -1.9s; }
+  .hero__stars path:nth-child(4) { --pace: 3.4s; --from: -0.8s; }
+  .hero__stars path:nth-child(5) { --pace: 4.3s; --from: -3.1s; }
+  .hero__stars path:nth-child(6) { --pace: 5.6s; --from: -2.2s; }
+  .hero__stars path:nth-child(7) { --pace: 2.2s; --from: -1.3s; }
+  .hero__shoot { display: block; position: absolute; left: 78%; top: 9%; width: 5.5rem; height: 2px; rotate: -24deg; opacity: 0; background: linear-gradient(90deg, #fff, rgba(232, 236, 255, 0)); animation: shoot 13s linear 3s infinite; }
+  .hero__shoot--late { left: 46%; top: 5%; width: 4rem; animation-duration: 23s; animation-delay: 11s; }
+  .hero__cloud { display: block; position: absolute; left: 0; top: 14%; width: 21rem; height: 19rem; opacity: 0.5; background: #353a70; -webkit-mask: var(--cloud) 0 0 / 100% auto no-repeat; mask: var(--cloud) 0 0 / 100% auto no-repeat; animation: pass-over 140s linear -50s infinite; }
+  .hero__cloud--low { top: 38%; width: 30rem; height: 27rem; opacity: 0.38; animation-duration: 95s; animation-delay: -20s; }
+  /* Lights: the first group of windows stays on, the rest each keep their own hours. */
+  .hero__lit:nth-of-type(3) { animation: lights-out 11s step-end -2s infinite; }
+  .hero__lit:nth-of-type(4) { animation: lights-on 17s step-end -9s infinite; }
+  .hero__lit:nth-of-type(5) { animation: lights-out 23s step-end -15s infinite; }
+  .hero__lit:nth-of-type(6) { animation: lights-on 13s step-end -4s infinite; }
+  .hero__lit--far:nth-of-type(3) { animation: lights-out 29s step-end -7s infinite; }
+  .hero__beacon { animation: beacon 1.8s step-end infinite; }
+  .hero__pod { animation: crown 26s linear infinite; }
 }
 @keyframes page-bob { from { transform: translateY(0); } to { transform: translateY(-10px); } }
+@keyframes trail { to { background-position-x: -16px; } }
+@keyframes twinkle { from { opacity: 1; } to { opacity: 0.12; } }
+/* Nothing for most of its time, then across a corner of the sky and gone. */
+@keyframes shoot { 0%, 90% { opacity: 0; translate: 0 0; } 91% { opacity: 1; translate: 0 0; } 97% { opacity: 1; } 100% { opacity: 0; translate: -17rem 7.6rem; } }
+@keyframes pass-over { from { translate: 105vw 0; } to { translate: -32rem 0; } }
+/* A window that is mostly lit and goes dark for a while, and one that is mostly dark. */
+@keyframes lights-out { 0% { visibility: visible; } 58% { visibility: hidden; } 83%, 100% { visibility: visible; } }
+@keyframes lights-on { 0% { visibility: hidden; } 41% { visibility: visible; } 69% { visibility: hidden; } 76% { visibility: visible; } 88%, 100% { visibility: hidden; } }
+@keyframes beacon { 0% { opacity: 1; } 55%, 100% { opacity: 0.12; } }
+@keyframes crown { 0%, 100% { fill: #f2c230; } 30% { fill: #ff7aa8; } 62% { fill: #6fd3d0; } 84% { fill: #f4ecd8; } }
 
 /* ---- the route: every leg, numbered, always in reach */
 .route { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 2px solid var(--ink); }
@@ -165,7 +205,7 @@ body:has(#offclock:target) .route a[href='#offclock'] { border-top-color: var(--
   background-size: 67px 67px, 41px 41px, auto; background-position: 12px 20px, 5px 9px, 0 0;
 }
 /* Clouds at three depths: the same two clouds, drawn larger and passing faster the nearer they are. */
-.sky__clouds { background-repeat: repeat; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 110' shape-rendering='crispEdges'%3E%3Cg fill='%23fdf6e3'%3E%3Crect x='16' y='10' width='12' height='2'/%3E%3Crect x='12' y='12' width='20' height='2'/%3E%3Crect x='36' y='12' width='8' height='2'/%3E%3Crect x='10' y='14' width='36' height='2'/%3E%3Crect x='8' y='16' width='40' height='2'/%3E%3Crect x='76' y='64' width='8' height='2'/%3E%3Crect x='72' y='66' width='18' height='2'/%3E%3Crect x='70' y='68' width='24' height='2'/%3E%3C/g%3E%3Cg fill='%23c5d6d8'%3E%3Crect x='10' y='18' width='36' height='2'/%3E%3Crect x='72' y='70' width='20' height='2'/%3E%3C/g%3E%3C/svg%3E"); }
+.sky__clouds { background-repeat: repeat; background-image: var(--cloud); }
 .sky__clouds--far { --drift: -35vh; background-size: 23rem auto; background-position: 2rem 1rem; opacity: 0.45; }
 .sky__clouds--mid { --drift: -130vh; background-size: 37rem auto; background-position: -9rem 6rem; opacity: 0.7; }
 .sky__clouds--near { --drift: -300vh; background-size: 59rem auto; background-position: 13rem 15rem; opacity: 0.95; }
@@ -333,7 +373,7 @@ footer a:focus-visible { outline-color: var(--kowhai); }
   .descent { background: none; }
   main { display: block; }
   .hero, footer, .leg--contact .entry:first-child { color: #000; background: none; box-shadow: none; }
-  .hero::before, .hero__city { display: none; }
+  .hero__night, .hero__city { display: none; }
   .hero__in { padding: 0 0 1rem; }
   .hero h1, .leg--contact .entry:first-child h3, footer strong, footer h2 { color: #000; text-shadow: none; }
   .hero h1 { font-size: 40pt; }
@@ -372,6 +412,8 @@ footer a:focus-visible { outline-color: var(--kowhai); }
     .hero__layer--far { --hang: 46%; }
     .hero__layer--mid { --hang: 28%; }
     .hero__layer--near { --hang: 10%; }
+    /* And the stars furthest of all. */
+    .hero__night { animation: hang-back 1ms linear both; animation-timeline: scroll(root); animation-range: 0 90vh; --hang: 34%; }
 
     /* The route fills in along its lower edge, and says how high the plane still is. */
     .route::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: var(--px); background: var(--red-bright); transform-origin: 0 50%; animation: route-fill 1ms linear both; animation-timeline: scroll(root); }
