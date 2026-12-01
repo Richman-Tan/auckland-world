@@ -29,7 +29,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 </tr>
 <tr>
 <td><img src="docs/screenshots/marina.jpg" alt="Over St Marys Bay: the motorway with its lane markings, trees on the cliff, Westhaven marina full of boats and the Harbour Bridge beyond"><br><sub>St Marys Bay: a marked motorway, trees where LiDAR says they are, Westhaven's boats and the bridge.</sub></td>
-<td><img src="docs/screenshots/suburb.jpg" alt="Over Freemans Bay: houses with pitched roofs, windows and doors, street trees, and the Sky Tower on the skyline"><br><sub>Freemans Bay: roofs, windows and trees on the way into town.</sub></td>
+<td><img src="docs/screenshots/suburb.jpg" alt="Over Arch Hill: street after street of houses with hip roofs, L-shaped ones with two ridges, street trees, cars on the road below and the Sky Tower on the skyline"><br><sub>Arch Hill: a roof on nearly every house, whatever its shape.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/port.jpg" alt="The container terminal: blue-grey cranes on the quay, some with booms raised, and blocks of coloured containers"><br><sub>The port, with its cranes where they really stand.</sub></td>
