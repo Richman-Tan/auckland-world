@@ -31,7 +31,7 @@ import type { StopPlacement, WorldDetail, WorldScene, WorldStats } from '../app/
 import type { StopId } from '../content/types';
 import { GRID_STACK_SIZE, type WorldQuery } from '../shared/collision';
 import { CONTAINER, CONTAINER_COLOURS, yardAxis } from '../shared/landmarkSites';
-import { BOAT_CAP, CAR_CAP, FOG_FAR, NEAR_RADIUS, TREE_CAP } from '../shared/detail';
+import { BOAT_CAP, CAR_CAP, FOG_FAR, NEAR_RADIUS, ROOF_LOD, TREE_CAP } from '../shared/detail';
 import type { MapMeta } from '../shared/mapFormat';
 import { GROUND } from '../shared/palette';
 import { type Look, pohutukawaBloom } from '../shared/timeOfDay';
@@ -212,10 +212,14 @@ export class WorldSceneImpl implements WorldScene {
       const g = track(new BufferGeometry());
       g.setAttribute('position', new BufferAttribute(c.positions, 3));
       g.setAttribute('aStyle', new BufferAttribute(c.style, STYLE_SIZE, false));
-      g.setIndex(new BufferAttribute(c.indices, 1));
+      // The whole index buffer: the near and far versions of the chunk are two ranges of it (world/extrude.ts).
+      const Index = c.indices instanceof Uint16Array ? Uint16Array : Uint32Array;
+      g.setIndex(new BufferAttribute(new Index(c.indices.buffer as ArrayBuffer), 1));
       g.boundingSphere = new Sphere(new Vector3(c.sphere.x, c.sphere.y, c.sphere.z), c.sphere.r);
       const m = new Mesh(g, buildingMat);
       m.name = `buildings-${c.key}`;
+      m.userData.roofs = { near: [0, c.indices.length], far: [c.farIndices.byteOffset / Index.BYTES_PER_ELEMENT, c.farIndices.length], isFar: false };
+      g.setDrawRange(0, c.indices.length);
       this.chunkMeshes.push(m);
       this.scene.add(m);
     }
@@ -521,6 +525,14 @@ export class WorldSceneImpl implements WorldScene {
       if (!s) continue;
       const d = Math.hypot(s.center.x - cp.x, s.center.y - cp.y, s.center.z - cp.z);
       m.visible = d - s.radius < this.fogFar;
+      // Far chunks draw their pitched roofs flat (two ranges of one index buffer), with some slack so a chunk does not flick between the two.
+      const roofs = m.userData.roofs as { near: [number, number]; far: [number, number]; isFar: boolean };
+      const far = roofs.isFar ? d - s.radius > ROOF_LOD.near : d - s.radius > ROOF_LOD.far;
+      if (far !== roofs.isFar) {
+        roofs.isFar = far;
+        const [start, count] = far ? roofs.far : roofs.near;
+        m.geometry.setDrawRange(start, count);
+      }
     }
     // Roads: fade in once loaded, and keep only the tiles around the camera in the index buffer.
     if (this.ribbons) {

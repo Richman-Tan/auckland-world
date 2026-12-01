@@ -24,6 +24,13 @@ export const FOG_FAR: Record<QualityTier, number> = { high: 3200, low: 2400 };
 /** How far from the camera each kind of close-up detail is drawn at `near` = 1, metres. */
 export const NEAR_RADIUS = { roads: 700, ground: 420, buildings: 500, bridge: 900, trees: 340, boats: 1000, traffic: 700 } as const;
 
+/**
+ * A chunk of buildings draws its pitched roofs flat once the nearest part of it is this far from
+ * the camera, and pitched again once it is back within the smaller distance. By a kilometre a roof
+ * is already lit as if it were flat, and its rise is under a pixel.
+ */
+export const ROOF_LOD = { far: 1050, near: 950 } as const;
+
 /** The most trees drawn at once, at `props` = 1: the nearest ones. */
 export const TREE_CAP = 1600;
 /** The most moored boats drawn at once, at `props` = 1. */

@@ -431,7 +431,7 @@ void main() {
         bool sloping = length(n.xz) > 0.2;
         float across = sloping ? along : vWorld.x * 0.8 + vWorld.z * 0.6;
         r *= 1.0 - 0.1 * (step(fract(across / 0.9), 0.32) - 0.32) * keep(sloping ? pxA : pxR, 0.9);
-        if (height - eave > 0.5) r = mix(r, r * 1.22, step(height - 0.22, up) * (1.0 - smoothstep(0.25, 0.6, pxY)));
+        if (sloping && height - eave > 0.5) r = mix(r, r * 1.22, step(height - 0.22, up) * (1.0 - smoothstep(0.25, 0.6, pxY)));
       } else if (roofI == 4) {
         // Tile: courses across the fall.
         r *= 1.0 - 0.12 * (step(fract(up / 0.3), 0.3) - 0.3) * keep(pxY, 0.3);

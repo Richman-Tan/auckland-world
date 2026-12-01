@@ -62,6 +62,7 @@ export function transferables(out: BuildOutput): ArrayBuffer[] {
   for (const c of out.chunks) {
     add(c.positions);
     add(c.style);
+    // (farIndices is another view of the same buffer.)
     add(c.indices);
   }
   return list;

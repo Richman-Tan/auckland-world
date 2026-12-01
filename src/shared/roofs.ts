@@ -6,8 +6,10 @@
  * The map gives every building a footprint, a base and a top, and nothing about its roof. Houses
  * here have hip and gable roofs, so one is worked out for any low building whose footprint is close
  * to a rectangle: the ridge runs along the long side at the building's recorded top, and the walls
- * stop lower, at the eaves. Nothing is ever taller than the map says, so collision stays right
- * without knowing about roofs at all. Anything the rule does not fit keeps its flat roof.
+ * stop lower, at the eaves. A house of any other shape (an L, a T, one with a porch or a bay) gets
+ * a roof folded in from every wall at one pitch (roofShell), which is what a builder's hip roof
+ * over that plan is. Nothing is ever taller than the map says, so collision stays right without
+ * knowing about roofs at all. Anything neither rule fits keeps its flat roof.
  *
  * A plant room is the one thing that adds height, and collision is told (roofExtra).
  */
@@ -32,7 +34,7 @@ const FLAT: RoofPlan = { kind: 'flat', rise: 0, a: [0, 0], b: [0, 0], end: new U
 
 /** The limits a footprint must be inside for a pitched roof to be worked out for it. */
 export const PITCHED = {
-  maxVertices: 10,
+  maxVertices: 32,
   /** Shorter side of the bounding rectangle, metres. */
   minWidth: 4.5,
   maxWidth: 16,
@@ -177,6 +179,402 @@ export function roofPlan(ring: ArrayLike<number>, height: number, seed: number, 
   };
   const wantGable = length / width > 1.25 && seeded(seed, 2) < 0.4;
   return (wantGable ? attempt('gable') : null) ?? attempt('hip') ?? FLAT;
+}
+
+/** The limits a footprint must be inside for a roof to be folded in from its walls (roofShell). */
+export const SHELL = {
+  maxVertices: 32,
+  /** Shorter and longer sides of the bounding rectangle, metres. */
+  maxWidth: 22,
+  maxLength: 60,
+  /** Steps of folding in, over all the pieces an outline splits into, before whatever is left is capped flat. */
+  maxSteps: 28,
+  /** A sliver left between two walls that have all but met is closed off once it is this narrow, metres. */
+  sliver: 0.3,
+  /** The roof, seen from above, must come this close to the footprint's own area, as a share of it. */
+  tolerance: 0.03,
+} as const;
+
+/** A roof given outright, as corners above the eaves and the triangles between them. */
+export interface RoofShell {
+  /** How far its highest point stands above the eaves, metres. */
+  rise: number;
+  /** The corners added above the eaves: x, z and height above the eaves, three numbers each. */
+  points: number[];
+  /**
+   * Triangles, three indices each, wound either way. An index below the footprint's number of
+   * corners is that corner, at the eaves; from there on it is one of `points`.
+   */
+  triangles: number[];
+  /** Flat tops, where the roof does not come to a ridge: each an outline, as indices in order. Usually none. */
+  caps: number[][];
+}
+
+/** A corner of the outline as it moves in: where it is now, and the last roof corner made on its path. */
+interface Corner {
+  x: number;
+  z: number;
+  id: number;
+}
+
+/** Twice the signed area of the triangle a, b, c: positive when c is to the left of a to b. */
+const turn = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+
+/**
+ * A roof for a footprint of any shape (one ring, flat x, z pairs): every wall's roof plane rises
+ * inwards at the same pitch, and where two meet there is a hip, a valley or a ridge. On a
+ * rectangle that is the ordinary hip roof; on an L it is two ridges of different heights joined
+ * by a valley.
+ *
+ * It is found by moving every wall inwards together and watching for two things. A wall shortens
+ * to nothing (the end of a wing closing to its ridge): what is left is tidied and carried on.
+ * Or a corner that points indoors reaches the wall opposite (a wing meeting the body it grows
+ * from): the outline is cut in two there and each piece is carried on by itself. After
+ * SHELL.maxSteps of that, or if an outline ever crosses itself, what is left is capped flat.
+ *
+ * A corner travels in a straight line between such moments, so a roof corner is only made where
+ * one happens, and each wall's plane is built up as a fan from whichever of its two sides has
+ * just gained a corner. A rectangle comes out as the six triangles of a hip roof.
+ *
+ * Returns null where there is no room for one (too low, too small, too big, not the kind), and
+ * where the result does not add up to the footprint it was made for.
+ */
+export function roofShell(ring: ArrayLike<number>, height: number, seed: number, pitched: boolean): RoofShell | null {
+  const n0 = ring.length >> 1;
+  if (!pitched || n0 < 3 || n0 > SHELL.maxVertices || height > PITCHED.maxHeight) return null;
+  const allowed = height - PITCHED.minWall;
+  if (allowed < PITCHED.minRise) return null;
+  const box = boundingRectangle(ring);
+  if (box.halfWidth * 2 > SHELL.maxWidth || box.halfLength * 2 > SHELL.maxLength || box.area < 6) return null;
+  let area = 0;
+  for (let i = 0, j = n0 - 1; i < n0; j = i++) area += ring[j * 2] * ring[i * 2 + 1] - ring[i * 2] * ring[j * 2 + 1];
+  // Which side of each wall is indoors: the left of it when the ring runs anticlockwise in (x, z).
+  const side = Math.sign(area);
+  if (side === 0) return null;
+
+  const start: Corner[] = [];
+  for (let i = 0; i < n0; i++) {
+    const j = (i + 1) % n0;
+    // A corner given twice is left out; its twin stands for it.
+    if (Math.hypot(ring[j * 2] - ring[i * 2], ring[j * 2 + 1] - ring[i * 2 + 1]) > 1e-6) start.push({ x: ring[i * 2], z: ring[i * 2 + 1], id: i });
+  }
+  const points: number[] = [];
+  const triangles: number[] = [];
+  const caps: number[][] = [];
+  let deepest = 0;
+  let steps = 0;
+
+  const at = (id: number): [number, number] => (id < n0 ? [ring[id * 2], ring[id * 2 + 1]] : [points[(id - n0) * 3], points[(id - n0) * 3 + 1]]);
+  /** A new roof corner at (x, z), `depth` in from the walls. */
+  const make = (x: number, z: number, depth: number): number => {
+    points.push(x, z, depth);
+    return n0 + points.length / 3 - 1;
+  };
+  /** A triangle of roof, unless its corners are in a line. */
+  const tri = (a: number, b: number, c: number) => {
+    if (a === b || b === c || a === c) return;
+    const [ax, az] = at(a);
+    const [bx, bz] = at(b);
+    const [cx, cz] = at(c);
+    if (Math.abs(turn(ax, az, bx, bz, cx, cz)) > 1e-7) triangles.push(a, b, c);
+  };
+  /** The roof corner where this corner of the outline is now: a new one, unless it has not moved since its last. */
+  const here = (c: Corner, depth: number): number => {
+    const [x, z] = at(c.id);
+    return Math.hypot(c.x - x, c.z - z) < 1e-6 ? c.id : make(c.x, c.z, depth);
+  };
+  const convex = (a: Corner, b: Corner, c: Corner) => turn(a.x, a.z, b.x, b.z, c.x, c.z) * side >= 0;
+
+  /**
+   * Tidies an outline after a step. Two corners that have met, or all but met, become one roof
+   * corner, which closes the wall between them. A wing that has closed to a line, or to a sliver
+   * too thin to matter, is taken off: its tip and its root become the two ends of a ridge.
+   */
+  const tidy = (poly: Corner[], depth: number): Corner[] => {
+    for (let changed = true; changed && poly.length >= 3; ) {
+      changed = false;
+      for (let i = 0; i < poly.length && poly.length >= 3; i++) {
+        const m = poly.length;
+        const a = poly[(i + m - 1) % m];
+        const b = poly[i];
+        const c = poly[(i + 1) % m];
+        const d = poly[(i + 2) % m];
+        const ux = b.x - a.x;
+        const uz = b.z - a.z;
+        const wx = c.x - b.x;
+        const wz = c.z - b.z;
+        const lu = Math.hypot(ux, uz);
+        const lw = Math.hypot(wx, wz);
+        if (lw < SHELL.sliver) {
+          // b and c are one corner now, midway between them: the walls either side run up to it, and the wall between ends at it.
+          const node = make((b.x + c.x) / 2, (b.z + c.z) / 2, depth);
+          tri(a.id, b.id, node);
+          tri(b.id, c.id, node);
+          tri(c.id, d.id, node);
+          b.x = (b.x + c.x) / 2;
+          b.z = (b.z + c.z) / 2;
+          b.id = node;
+          poly.splice((i + 1) % m, 1);
+          changed = true;
+          break;
+        }
+        const cross = Math.abs(ux * wz - uz * wx);
+        // b is the tip of a spike: the outline goes out to it and comes straight back.
+        if (ux * wx + uz * wz < 0 && cross < 0.1 * lu * lw && cross / Math.max(lu, lw) < SHELL.sliver && convex(a, b, c)) {
+          const tip = here(b, depth);
+          tri(a.id, b.id, tip);
+          tri(b.id, c.id, tip);
+          if (lw <= lu) {
+            // The way back is the shorter: its wall ends on the ridge from the tip to c, and the way out carries on past it.
+            const root = here(c, depth);
+            tri(tip, c.id, root);
+            tri(c.id, d.id, root);
+            tri(a.id, tip, root);
+            c.id = root;
+          } else {
+            const z = poly[(i + m - 2) % m];
+            const root = here(a, depth);
+            tri(z.id, a.id, root);
+            tri(a.id, tip, root);
+            tri(tip, c.id, root);
+            a.id = root;
+          }
+          poly.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    // Down to a ridge: bring both of its ends up to date, which closes the two walls either side of it.
+    if (poly.length === 2) {
+      const [a, b] = poly;
+      const nb = here(b, depth);
+      // (Both ends at one place is a roof that comes to a point: one corner serves for both.)
+      const [bx, bz] = at(nb);
+      const na = Math.hypot(a.x - bx, a.z - bz) < 1e-6 ? nb : here(a, depth);
+      tri(a.id, b.id, nb);
+      tri(a.id, nb, na);
+      tri(b.id, a.id, na);
+      tri(b.id, na, nb);
+    }
+    return poly;
+  };
+  /** Ends an outline where it is: every wall's plane is brought up to it, and it is left as a flat top. */
+  const cap = (poly: Corner[], depth: number) => {
+    if (poly.length < 3) return;
+    const top = poly.map((c) => here(c, depth));
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      tri(poly[i].id, poly[j].id, top[j]);
+      tri(poly[i].id, top[j], top[i]);
+    }
+    let twice = 0;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) twice += poly[j].x * poly[i].z - poly[i].x * poly[j].z;
+    if (Math.abs(twice) > 0.02) caps.push(top);
+  };
+
+  const queue: { poly: Corner[]; depth: number }[] = [{ poly: start, depth: 0 }];
+  while (queue.length) {
+    const { poly, depth } = queue.pop() as { poly: Corner[]; depth: number };
+    const n = poly.length;
+    if (n < 3) continue;
+    if (steps++ >= SHELL.maxSteps) {
+      cap(poly, depth);
+      continue;
+    }
+    // Each wall: its direction, its length, and the way indoors.
+    const ex = new Float64Array(n);
+    const ez = new Float64Array(n);
+    const len = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const q = poly[(i + 1) % n];
+      len[i] = Math.hypot(q.x - poly[i].x, q.z - poly[i].z);
+      ex[i] = (q.x - poly[i].x) / len[i];
+      ez[i] = (q.z - poly[i].z) / len[i];
+    }
+    // Each corner moves along the mitre of its two walls, so both stay on their own lines.
+    const vx = new Float64Array(n);
+    const vz = new Float64Array(n);
+    const reflex: number[] = [];
+    let stuck = false;
+    for (let i = 0; i < n; i++) {
+      const p = (i + n - 1) % n;
+      const ax = -ez[p] * side;
+      const az = ex[p] * side;
+      const bx = -ez[i] * side;
+      const bz = ex[i] * side;
+      const fold = 1 + ax * bx + az * bz;
+      // Two walls folded flat against each other from outside: nothing sensible moves from here.
+      if (fold < 1e-4) stuck = true;
+      vx[i] = (ax + bx) / fold;
+      vz[i] = (az + bz) / fold;
+      if ((ex[p] * ez[i] - ez[p] * ex[i]) * side < -1e-9) reflex.push(i);
+    }
+    if (stuck) {
+      cap(poly, depth);
+      continue;
+    }
+    // How far before the first wall has shortened to nothing...
+    let step = Infinity;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const rate = (vx[j] - vx[i]) * ex[i] + (vz[j] - vz[i]) * ez[i];
+      if (rate < -1e-9) step = Math.min(step, len[i] / -rate);
+    }
+    // ...or before a corner that points indoors has reached a wall across from it.
+    let split: { corner: number; wall: number } | null = null;
+    for (const i of reflex) {
+      for (let j = 0; j < n; j++) {
+        const j1 = (j + 1) % n;
+        if (j === i || j1 === i) continue;
+        const nx = -ez[j] * side;
+        const nz = ex[j] * side;
+        const gap = (poly[i].x - poly[j].x) * nx + (poly[i].z - poly[j].z) * nz;
+        const closing = 1 - (vx[i] * nx + vz[i] * nz);
+        if (gap <= 1e-9 || closing <= 1e-9) continue;
+        const d = gap / closing;
+        if (d >= step - 1e-9) continue;
+        // Only if it lands on the wall itself, as the wall is by then, not on its line beyond an end.
+        const ax = poly[j].x + vx[j] * d;
+        const az = poly[j].z + vz[j] * d;
+        const bx = poly[j1].x + vx[j1] * d;
+        const bz = poly[j1].z + vz[j1] * d;
+        const l2 = (bx - ax) ** 2 + (bz - az) ** 2;
+        if (l2 < 1e-8) continue;
+        const along = ((poly[i].x + vx[i] * d - ax) * (bx - ax) + (poly[i].z + vz[i] * d - az) * (bz - az)) / l2;
+        if (along < -0.02 || along > 1.02) continue;
+        step = d;
+        split = { corner: i, wall: j };
+      }
+    }
+    if (!Number.isFinite(step)) {
+      cap(poly, depth);
+      continue;
+    }
+
+    /** Whether the outline, moved in by d, is still an outline: nothing crossed, nothing turned inside out. */
+    const sound = (d: number): boolean => {
+      const qx = new Float64Array(n);
+      const qz = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        qx[i] = poly[i].x + vx[i] * d;
+        qz[i] = poly[i].z + vz[i] * d;
+      }
+      const tiny = 1e-9;
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n;
+        for (let j = i + 2; j < n; j++) {
+          const j1 = (j + 1) % n;
+          if (j1 === i) continue;
+          const o1 = turn(qx[i], qz[i], qx[i1], qz[i1], qx[j], qz[j]);
+          const o2 = turn(qx[i], qz[i], qx[i1], qz[i1], qx[j1], qz[j1]);
+          if (!((o1 > tiny && o2 < -tiny) || (o1 < -tiny && o2 > tiny))) continue;
+          const o3 = turn(qx[j], qz[j], qx[j1], qz[j1], qx[i], qz[i]);
+          const o4 = turn(qx[j], qz[j], qx[j1], qz[j1], qx[i1], qz[i1]);
+          if ((o3 > tiny && o4 < -tiny) || (o3 < -tiny && o4 > tiny)) return false;
+        }
+      }
+      // Two walls that have passed through each other cross nothing, but what lies just indoors
+      // of each is then no longer inside the outline.
+      for (let i = 0; i < n; i++) {
+        const i1 = (i + 1) % n;
+        if (Math.hypot(qx[i1] - qx[i], qz[i1] - qz[i]) < 0.25) continue;
+        // A tenth of a millimetre indoors: closer than two walls about to meet are when this is asked.
+        const px = (qx[i] + qx[i1]) / 2 - ez[i] * side * 1e-4;
+        const pz = (qz[i] + qz[i1]) / 2 + ex[i] * side * 1e-4;
+        let wind = 0;
+        for (let k = 0; k < n; k++) {
+          const k1 = (k + 1) % n;
+          if (qz[k] <= pz) {
+            if (qz[k1] > pz && turn(qx[k], qz[k], qx[k1], qz[k1], px, pz) > 0) wind++;
+          } else if (qz[k1] <= pz && turn(qx[k], qz[k], qx[k1], qz[k1], px, pz) < 0) wind--;
+        }
+        if (wind !== side) return false;
+      }
+      return true;
+    };
+
+    // A last guard, for whatever the two rules above did not foresee: asked a little short of the
+    // step, where nothing has yet closed to a point or a line, the outline must still be sound.
+    // If it is not, go only as far as it is, and stop there.
+    let last = false;
+    const probe = step - Math.max(4e-4, Math.min(0.02, step * 0.02));
+    if (reflex.length > 0 && probe > 0 && !sound(probe)) {
+      let lo = 0;
+      let hi = probe;
+      for (let k = 0; k < 14; k++) {
+        const mid = (lo + hi) / 2;
+        if (sound(mid)) lo = mid;
+        else hi = mid;
+      }
+      if (lo < 0.05) {
+        cap(poly, depth);
+        continue;
+      }
+      step = lo;
+      split = null;
+      last = true;
+    }
+    const now = depth + step;
+    deepest = Math.max(deepest, now);
+    for (let i = 0; i < n; i++) {
+      poly[i].x += vx[i] * step;
+      poly[i].z += vz[i] * step;
+    }
+
+    if (last) cap(tidy(poly, now), now);
+    else if (split) {
+      // The corner has met the wall: it becomes a roof corner, its own two walls run up to it,
+      // and the wall it met is cut there into the two it will be from now on.
+      const c = poly[split.corner];
+      const node = here(c, now);
+      const before = poly[(split.corner + n - 1) % n];
+      const after = poly[(split.corner + 1) % n];
+      const from = poly[split.wall];
+      const to = poly[(split.wall + 1) % n];
+      tri(before.id, c.id, node);
+      tri(c.id, after.id, node);
+      tri(from.id, to.id, node);
+      c.id = node;
+      // One piece from the corner round to the wall's start, the other from the wall's end round
+      // to the corner. The corner belongs to both.
+      const one: Corner[] = [];
+      for (let k = split.corner; ; k = (k + 1) % n) {
+        one.push(poly[k]);
+        if (k === split.wall) break;
+      }
+      const two: Corner[] = [{ x: c.x, z: c.z, id: node }];
+      for (let k = (split.wall + 1) % n; k !== split.corner; k = (k + 1) % n) two.push(poly[k]);
+      queue.push({ poly: tidy(one, now), depth: now }, { poly: tidy(two, now), depth: now });
+    } else queue.push({ poly: tidy(poly, now), depth: now });
+  }
+
+  if (deepest < 0.3) return null;
+  // The same pitch as a house beside it, and never so tall that the walls under it are too short to be walls.
+  const pitch = ((22 + 10 * seeded(seed, 1)) * Math.PI) / 180;
+  const rise = Math.min(deepest * Math.tan(pitch), allowed);
+  if (rise < PITCHED.minRise) return null;
+
+  // It must add up: seen from above, the triangles and the flat tops together are the footprint.
+  let covered = 0;
+  for (let t = 0; t < triangles.length; t += 3) {
+    const [ax, az] = at(triangles[t]);
+    const [bx, bz] = at(triangles[t + 1]);
+    const [cx, cz] = at(triangles[t + 2]);
+    covered += Math.abs(turn(ax, az, bx, bz, cx, cz)) / 2;
+  }
+  for (const c of caps) {
+    let twice = 0;
+    for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+      const [px, pz] = at(c[j]);
+      const [qx, qz] = at(c[i]);
+      twice += px * qz - qx * pz;
+    }
+    covered += Math.abs(twice) / 2;
+  }
+  if (Math.abs(covered - Math.abs(area) / 2) > SHELL.tolerance * (Math.abs(area) / 2)) return null;
+  for (let k = 2; k < points.length; k += 3) points[k] *= rise / deepest;
+  return { rise, points, triangles, caps };
 }
 
 /** Whether a style byte is one of the kinds that has a pitched roof: a house or a small shop under iron or tile. */

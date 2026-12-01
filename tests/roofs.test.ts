@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { buildCollisionGrid } from '../src/shared/collision';
 import { type BuildingRecord, decodeBuildings, decodeTerrain, encodeBuildings } from '../src/shared/mapFormat';
 import { makeStyle } from '../src/shared/palette';
-import { PITCHED, PLANT_ROOM, boundingRectangle, buildingSeed, pitchedStyle, plantRoom, roofPlan, seeded } from '../src/shared/roofs';
-import { PLANT_ROOM_STYLE, STYLE_SIZE, extrudeBuildings } from '../src/world/extrude';
+import { ROOF_LOD } from '../src/shared/detail';
+import { PITCHED, PLANT_ROOM, type RoofShell, SHELL, boundingRectangle, buildingSeed, pitchedStyle, plantRoom, roofPlan, roofShell, seeded } from '../src/shared/roofs';
+import { PLANT_ROOM_STYLE, STYLE_SIZE, extrudeBuildings, shellFaces } from '../src/world/extrude';
 
 const bounds = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 /** A rectangle w (east-west) by d (north-south) with its south-west corner at (x, z), counter-clockwise on a north-up map. */
@@ -272,6 +273,259 @@ describe('a plant room on a tower', () => {
   });
 });
 
+/* ------------------------------------------------- a roof for any footprint */
+
+/** A shell's corners as [x, z, height above the eaves], the footprint's own first. */
+function shellCorners(ring: number[], s: RoofShell): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (let i = 0; i < ring.length; i += 2) out.push([ring[i], ring[i + 1], 0]);
+  for (let i = 0; i < s.points.length; i += 3) out.push([s.points[i], s.points[i + 1], s.points[i + 2]]);
+  return out;
+}
+const ringArea = (ring: ArrayLike<number>) => {
+  let a = 0;
+  for (let i = 0, n = ring.length / 2, j = n - 1; i < n; j = i++) a += ring[j * 2] * ring[i * 2 + 1] - ring[i * 2] * ring[j * 2 + 1];
+  return Math.abs(a) / 2;
+};
+/** How much of the footprint the shell's triangles cover, seen from above, as a share of it. */
+function coverage(ring: number[], s: RoofShell): number {
+  const c = shellCorners(ring, s);
+  const faces = shellFaces(ring, s);
+  let sum = 0;
+  for (let t = 0; t < faces.length; t += 3) {
+    const [a, b, d] = [c[faces[t]], c[faces[t + 1]], c[faces[t + 2]]];
+    sum += Math.abs((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])) / 2;
+  }
+  return sum / ringArea(ring);
+}
+/** The steepness of each sloping triangle: rise over run. */
+function slopes(ring: number[], s: RoofShell): number[] {
+  const c = shellCorners(ring, s);
+  const faces = shellFaces(ring, s);
+  const out: number[] = [];
+  for (let t = 0; t < faces.length; t += 3) {
+    const [a, b, d] = [c[faces[t]], c[faces[t + 1]], c[faces[t + 2]]];
+    const u = [b[0] - a[0], b[2] - a[2], b[1] - a[1]];
+    const w = [d[0] - a[0], d[2] - a[2], d[1] - a[1]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    // Slivers that close a hair's gap along a ridge say nothing about the pitch.
+    if (Math.hypot(n[0], n[1], n[2]) < 0.05) continue;
+    out.push(Math.hypot(n[0], n[2]) / Math.abs(n[1]));
+  }
+  return out;
+}
+/** Is the point inside the triangle, seen from above? */
+const inTriangle = (p: number[], a: number[], b: number[], c: number[]) => {
+  const s1 = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const s2 = (c[0] - b[0]) * (p[1] - b[1]) - (c[1] - b[1]) * (p[0] - b[0]);
+  const s3 = (a[0] - c[0]) * (p[1] - c[1]) - (a[1] - c[1]) * (p[0] - c[0]);
+  return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
+};
+
+describe('a roof folded in from the walls of any footprint', () => {
+  // x east, z south, as the map has it.
+  const shapes: Record<string, number[]> = {
+    rectangle: [0, 0, 12, 0, 12, 8, 0, 8],
+    'an L with equal wings': [0, 0, 14, 0, 14, 6, 6, 6, 6, 14, 0, 14],
+    'an L with a narrow wing': [0, 0, 16, 0, 16, 5, 8, 5, 8, 14, 0, 14],
+    'the same L drawn the other way round': [0, 14, 8, 14, 8, 5, 16, 5, 16, 0, 0, 0],
+    'a rectangle with a porch': [0, 0, 5, 0, 5, -1.5, 8, -1.5, 8, 0, 14, 0, 14, 9, 0, 9],
+    'a rectangle with a notch': [0, 0, 5, 0, 5, 1.5, 8, 1.5, 8, 0, 14, 0, 14, 9, 0, 9],
+    'a T': [0, 0, 15, 0, 15, 5, 10, 5, 10, 12, 5, 12, 5, 5, 0, 5],
+    // Real houses are not square to anything: corners a quarter of a metre off, wings that taper.
+    'a crooked L from the map': [0, 0, 7.25, 2.5, 6, 5.75, 10.25, 7, 14, -3.25, 2.5, -7.25],
+    'another, with a wing that widens': [0, 0, 0, 7.75, -11, 7.75, -11, 13.75, 7, 13, 7, 0],
+  };
+
+  it('is the ordinary hip roof on a rectangle: two more corners and six triangles', () => {
+    const s = roofShell(shapes.rectangle, 6, 3, true)!;
+    expect(s.points.length / 3).toBe(2);
+    expect(s.triangles.length / 3).toBe(6);
+    expect(s.caps).toEqual([]);
+    // The ridge runs along the middle, a half-width in from each end, at the full rise.
+    const ridge = [0, 1].map((k) => s.points.slice(k * 3, k * 3 + 3)).sort((a, b) => a[0] - b[0]);
+    expect(ridge[0][0]).toBeCloseTo(4, 6);
+    expect(ridge[1][0]).toBeCloseTo(8, 6);
+    for (const r of ridge) {
+      expect(r[1]).toBeCloseTo(4, 6);
+      expect(r[2]).toBeCloseTo(s.rise, 6);
+    }
+    // At the pitch a ridge roof beside it would have.
+    const pitch = ((22 + 10 * seeded(3, 1)) * Math.PI) / 180;
+    expect(s.rise).toBeCloseTo(4 * Math.tan(pitch), 6);
+  });
+
+  for (const [name, ring] of Object.entries(shapes)) {
+    it(`covers ${name} exactly once, at one pitch, and comes to a ridge`, () => {
+      const s = roofShell(ring, 7, 5, true)!;
+      expect(s, name).not.toBeNull();
+      // Nothing left flat on top.
+      expect(s.caps).toEqual([]);
+      // Its triangles add up to the footprint...
+      expect(coverage(ring, s)).toBeGreaterThan(1 - SHELL.tolerance);
+      expect(coverage(ring, s)).toBeLessThan(1 + SHELL.tolerance);
+      // ...and a spread of points inside the footprint is each under exactly one of them (give or take one on a seam).
+      const c = shellCorners(ring, s);
+      const faces = shellFaces(ring, s);
+      const random = (k: number) => seeded(k, 77);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < ring.length; i += 2) {
+        minX = Math.min(minX, ring[i]);
+        maxX = Math.max(maxX, ring[i]);
+        minZ = Math.min(minZ, ring[i + 1]);
+        maxZ = Math.max(maxZ, ring[i + 1]);
+      }
+      let inside = 0;
+      let once = 0;
+      for (let k = 0; k < 400; k++) {
+        const p = [minX + random(k * 2) * (maxX - minX), minZ + random(k * 2 + 1) * (maxZ - minZ)];
+        let hits = 0;
+        for (let t = 0; t < faces.length; t += 3) if (inTriangle(p, c[faces[t]], c[faces[t + 1]], c[faces[t + 2]])) hits++;
+        // Is it in the footprint? (Even-odd.)
+        let within = false;
+        for (let i = 0, n = ring.length / 2, j = n - 1; i < n; j = i++) {
+          const [xi, zi, xj, zj] = [ring[i * 2], ring[i * 2 + 1], ring[j * 2], ring[j * 2 + 1]];
+          if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) within = !within;
+        }
+        if (!within) continue;
+        inside++;
+        if (hits === 1) once++;
+        expect(hits, `${name} at ${p}`).toBeGreaterThanOrEqual(1);
+      }
+      expect(inside).toBeGreaterThan(100);
+      expect(once / inside).toBeGreaterThan(0.97);
+      // Every corner is between the eaves and the top, and the top is reached.
+      let top = 0;
+      for (let i = 2; i < s.points.length; i += 3) {
+        expect(s.points[i]).toBeGreaterThan(-1e-9);
+        expect(s.points[i]).toBeLessThanOrEqual(s.rise + 1e-9);
+        top = Math.max(top, s.points[i]);
+      }
+      expect(top).toBeCloseTo(s.rise, 6);
+      // Every plane rises at the same rate: one pitch all round, as a builder would frame it.
+      const all = slopes(ring, s);
+      const pitch = Math.max(...all);
+      for (const sl of all) expect(sl).toBeGreaterThan(pitch * 0.9);
+      expect(pitch).toBeGreaterThan(0.2);
+      expect(pitch).toBeLessThan(0.7);
+      // And it costs about what such a roof must: three triangles a wall at most.
+      expect(faces.length / 3).toBeLessThanOrEqual(3 * (ring.length / 2));
+    });
+  }
+
+  it('gives an L two ridges, the narrow wing\'s lower than the body\'s, and the same roof whichever way it is drawn', () => {
+    const a = roofShell(shapes['an L with a narrow wing'], 7, 5, true)!;
+    const heights = [...new Set(a.points.filter((_, i) => i % 3 === 2).map((h) => h.toFixed(3)))].map(Number).sort((x, y) => x - y);
+    expect(heights).toHaveLength(2);
+    // The wing is 5 wide and the body 8: their ridges stand in that proportion.
+    expect(heights[0] / heights[1]).toBeCloseTo(5 / 8, 3);
+    const b = roofShell(shapes['the same L drawn the other way round'], 7, 5, true)!;
+    expect(b.rise).toBeCloseTo(a.rise, 9);
+    expect(b.triangles.length).toBe(a.triangles.length);
+    expect(b.points.length).toBe(a.points.length);
+  });
+
+  it('keeps the walls tall enough to be walls, and gives up where there is no room', () => {
+    // A low building: the roof takes what is left above a 2.3 m wall, not its full pitch.
+    const low = roofShell(shapes['an L with equal wings'], 3.5, 5, true)!;
+    expect(low.rise).toBeCloseTo(3.5 - PITCHED.minWall, 9);
+    // Too low for any roof, too tall for a house, not the kind of building, too many corners, too big.
+    expect(roofShell(shapes.rectangle, 3, 5, true)).toBeNull();
+    expect(roofShell(shapes.rectangle, 14, 5, true)).toBeNull();
+    expect(roofShell(shapes.rectangle, 7, 5, false)).toBeNull();
+    const many: number[] = [];
+    for (let k = 0; k < SHELL.maxVertices + 2; k++) many.push(10 * Math.cos((k / (SHELL.maxVertices + 2)) * 2 * Math.PI), 10 * Math.sin((k / (SHELL.maxVertices + 2)) * 2 * Math.PI));
+    expect(roofShell(many, 7, 5, true)).toBeNull();
+    expect(roofShell([0, 0, 70, 0, 70, 10, 0, 10], 7, 5, true)).toBeNull();
+    expect(roofShell([0, 0, 30, 0, 30, 30, 0, 30], 7, 5, true)).toBeNull();
+    // A sliver of a shed: the roof would be lower than is worth drawing.
+    expect(roofShell([0, 0, 6, 0, 6, 1.6, 0, 1.6], 7, 5, true)).toBeNull();
+  });
+
+  it('caps what it cannot finish flat, and still covers the footprint', () => {
+    // Two rooms joined by a neck one metre wide: the neck's walls meet long before the rooms' do.
+    const dumbbell = [0, 0, 8, 0, 8, 3.5, 12, 3.5, 12, 0, 20, 0, 20, 8, 12, 8, 12, 4.5, 8, 4.5, 8, 8, 0, 8];
+    const s = roofShell(dumbbell, 8, 5, true);
+    if (s) {
+      expect(coverage(dumbbell, s)).toBeGreaterThan(1 - SHELL.tolerance);
+      expect(coverage(dumbbell, s)).toBeLessThan(1 + SHELL.tolerance);
+      for (let i = 2; i < s.points.length; i += 3) expect(s.points[i]).toBeLessThanOrEqual(s.rise + 1e-9);
+    }
+  });
+
+  it('is the same roof every time', () => {
+    const ring = shapes['a crooked L from the map'];
+    expect(roofShell(ring, 7, 9, true)).toEqual(roofShell(ring, 7, 9, true));
+  });
+});
+
+describe('a folded roof on a building', () => {
+  const ring = [0, 0, 16, 0, 16, -5, 8, -5, 8, -14, 0, -14];
+  const house: BuildingRecord = { rings: [ring], baseY: 20, topY: 27, style: HOUSE };
+  const [chunk] = extrudeBuildings(build([house]), { bounds, quality: 'high' });
+  const b = build([house]);
+  const stored = [...b.xz.subarray(0, 12)];
+  const shell = roofShell(stored, 7, buildingSeed(stored[0], stored[1]), true)!;
+
+  it('stops the walls at the eaves and puts the highest ridge at the height the map records', () => {
+    expect(roofPlan(stored, 7, buildingSeed(stored[0], stored[1]), true).kind).toBe('flat');
+    expect(shell).not.toBeNull();
+    const ys = [...new Set(Array.from({ length: chunk.positions.length / 3 }, (_, v) => Math.round(chunk.positions[v * 3 + 1] * 1000) / 1000))].sort((x, y) => x - y);
+    expect(ys[0]).toBe(20);
+    expect(ys[1]).toBeCloseTo(27 - shell.rise, 3);
+    expect(ys[ys.length - 1]).toBeCloseTo(27, 3);
+    // Every vertex says the same about its building: how tall it is and where its eaves are.
+    for (let v = 0; v < chunk.positions.length / 3; v++) {
+      expect(chunk.style[v * STYLE_SIZE + 1]).toBe(70);
+      expect(chunk.style[v * STYLE_SIZE + 3]).toBe(Math.round((7 - shell.rise) * 10));
+    }
+    // Twelve walls' worth of triangles and the roof's own.
+    expect(chunk.indices.length / 3).toBe(12 + shellFaces(stored, shell).length / 3);
+  });
+
+  it('faces every roof triangle to the sky and every wall outwards', () => {
+    const eaves = 27 - shell.rise;
+    for (const t of triangles(chunk)) {
+      const roof = t.p.every((q) => q[1] >= eaves - 1e-3);
+      if (roof) expect(t.n[1]).toBeGreaterThan(0);
+      else expect(Math.abs(t.n[1])).toBeLessThan(1e-6);
+    }
+  });
+
+  it('has a far version with a flat roof at the eaves, in the same buffer', () => {
+    expect(chunk.farIndices.buffer).toBe(chunk.indices.buffer);
+    // The near version starts the buffer and the far one ends it; the walls are in both.
+    expect(chunk.indices.byteOffset).toBe(0);
+    expect(chunk.farIndices.byteOffset + chunk.farIndices.byteLength).toBe(chunk.indices.buffer.byteLength);
+    const eaves = 27 - shell.rise;
+    const far = triangles({ positions: chunk.positions, indices: chunk.farIndices });
+    // Twelve wall triangles and a flat roof of four (six corners).
+    expect(far).toHaveLength(12 + 4);
+    let roofArea = 0;
+    for (const t of far) {
+      for (const q of t.p) expect(q[1]).toBeLessThanOrEqual(eaves + 1e-3);
+      if (t.p.every((q) => Math.abs(q[1] - eaves) < 1e-3)) {
+        expect(t.n[1]).toBeGreaterThan(0);
+        roofArea += t.n[1] / 2;
+      }
+    }
+    expect(roofArea).toBeCloseTo(ringArea(ring), 1);
+    // The walls are the very same triangles in both.
+    const walls = (list: Tri[]) => list.filter((t) => Math.abs(t.n[1]) < 1e-6).length;
+    expect(walls(far)).toBe(walls(triangles(chunk)));
+    // Far enough off for the swap to be less than a pixel of roof.
+    expect(ROOF_LOD.far).toBeGreaterThan(ROOF_LOD.near);
+    expect(ROOF_LOD.near).toBeGreaterThanOrEqual(900);
+  });
+
+  it('is left flat on the low tier, where near and far are the same thing', () => {
+    const [low] = extrudeBuildings(build([house]), { bounds, quality: 'low' });
+    expect(low.indices.length / 3).toBe(12 + 4);
+    expect([...low.farIndices]).toEqual([...low.indices]);
+    for (let v = 0; v < low.positions.length / 3; v++) expect([20, 27]).toContain(low.positions[v * 3 + 1]);
+  });
+});
+
 const realDir = new URL('../public/map/', import.meta.url);
 describe.runIf(existsSync(new URL('buildings.bin.gz', realDir)))('roofs on the real map', () => {
   const meta = JSON.parse(readFileSync(new URL('meta.json', realDir), 'utf8')) as { bounds: typeof bounds; terrain: { file: string } };
@@ -300,9 +554,44 @@ describe.runIf(existsSync(new URL('buildings.bin.gz', realDir)))('roofs on the r
     expect(rooms).toBeLessThan(400);
   });
 
-  it('adds no more than sixty thousand triangles to the whole city, and only the plant rooms to the low tier', () => {
+  it('folds a roof onto about fourteen thousand more houses, each covering its footprint and no taller than the map says', () => {
+    let folded = 0;
+    let ridged = 0;
+    let triangles = 0;
+    for (let i = 0; i < b.count; i++) {
+      const r0 = b.buildingRingStart[i];
+      if (b.buildingRingStart[i + 1] - r0 !== 1 || !pitchedStyle(b.style[i])) continue;
+      const ring = [...b.xz.subarray(b.ringVertexStart[r0] * 2, b.ringVertexStart[r0 + 1] * 2)];
+      const h = b.topY[i] - b.baseY[i];
+      const seed = buildingSeed(ring[0], ring[1]);
+      if (roofPlan(ring, h, seed, true).kind !== 'flat') continue;
+      const s = roofShell(ring, h, seed, true);
+      if (!s) continue;
+      folded++;
+      if (s.caps.length === 0) ridged++;
+      triangles += s.triangles.length / 3;
+      // The walls are still walls, and nothing stands above the building's recorded top.
+      expect(s.rise).toBeLessThanOrEqual(h - PITCHED.minWall + 1e-6);
+      expect(s.rise).toBeGreaterThanOrEqual(PITCHED.minRise);
+      // One that comes to a ridge everywhere is wholly its own triangles: they must add up.
+      if (s.caps.length === 0) {
+        const cover = coverage(ring, s);
+        if (Math.abs(cover - 1) > SHELL.tolerance) throw new Error(`building ${i}: roof covers ${cover} of its footprint`);
+      }
+    }
+    expect(folded).toBeGreaterThan(12_500);
+    expect(folded).toBeLessThan(16_000);
+    // Nearly all of them come to a ridge; a few hundred awkward ones keep a flat top.
+    expect(ridged / folded).toBeGreaterThan(0.93);
+    // About what the shapes need: some two dozen triangles a roof.
+    expect(triangles / folded).toBeLessThan(28);
+  });
+
+  it('costs the near version about a quarter of a million triangles, the far version almost none, and the low tier only plant rooms', () => {
+    const chunks = extrudeBuildings(b, { bounds: meta.bounds, quality: 'high' });
     const count = (quality: 'high' | 'low') => extrudeBuildings(b, { bounds: meta.bounds, quality }).reduce((n, c) => n + c.indices.length / 3, 0);
-    const high = count('high');
+    const high = chunks.reduce((n, c) => n + c.indices.length / 3, 0);
+    const far = chunks.reduce((n, c) => n + c.farIndices.length / 3, 0);
     // What the same buildings cost with flat roofs: walls two a corner, roof corners minus two (plus two a hole).
     let flat = 0;
     for (let i = 0; i < b.count; i++) {
@@ -310,8 +599,15 @@ describe.runIf(existsSync(new URL('buildings.bin.gz', realDir)))('roofs on the r
       for (let r = b.buildingRingStart[i]; r < b.buildingRingStart[i + 1]; r++) v += b.ringVertexStart[r + 1] - b.ringVertexStart[r];
       flat += 2 * v + v - 2 + 2 * (b.buildingRingStart[i + 1] - b.buildingRingStart[i] - 1);
     }
-    expect(high - flat).toBeGreaterThan(30_000);
-    expect(high - flat).toBeLessThan(60_000);
+    expect(high - flat).toBeGreaterThan(200_000);
+    expect(high - flat).toBeLessThan(320_000);
+    // From far away every pitched roof is a flat one again: the city costs what it did before it had roofs.
+    expect(far - flat).toBeGreaterThanOrEqual(0);
+    expect(far - flat).toBeLessThan(400 * 10);
+    for (const c of chunks) {
+      expect(c.farIndices.buffer).toBe(c.indices.buffer);
+      expect(c.farIndices.length).toBeLessThanOrEqual(c.indices.length);
+    }
     // The low tier has no pitched roofs (and drops its smallest buildings); plant rooms it must
     // have, because they can be hit.
     expect(count('low')).toBeLessThan(flat + 400 * 10);

@@ -6,7 +6,9 @@
  * into the courtyard). A flat roof is triangulated with earcut over the top ring (outer + holes)
  * and faces +y. On the high tier a house whose footprint allows it gets a hip or gable roof
  * instead (shared/roofs.ts): its walls stop at the eaves and two more vertices carry the ridge,
- * at the height the map records as the building's top. A tower may carry a plant room.
+ * at the height the map records as the building's top. A house of any other shape gets a roof
+ * folded in from its walls (roofShell), whose corners and triangles come ready made. A tower may
+ * carry a plant room.
  *
  * Vertex attributes per chunk: Float32 positions (x, y, z world metres) and four Uint16, never
  * normalised and the same on every vertex of a building, which is how the building shader knows
@@ -14,7 +16,7 @@
  */
 import earcut from 'earcut';
 import type { Bounds, BuildingsData } from '../shared/mapFormat';
-import { buildingSeed, pitchedStyle, plantRoom, roofPlan } from '../shared/roofs';
+import { type RoofPlan, type RoofShell, SHELL, buildingSeed, pitchedStyle, plantRoom, roofPlan, roofShell } from '../shared/roofs';
 
 /** Numbers per vertex in `style`. */
 export const STYLE_SIZE = 4;
@@ -36,7 +38,15 @@ export interface ChunkGeometry {
   positions: Float32Array;
   /** STYLE_SIZE numbers per vertex. */
   style: Uint16Array;
+  /** Every triangle, pitched roofs and all: what is drawn up close. */
   indices: Uint16Array | Uint32Array;
+  /**
+   * The same chunk for far away: each pitched roof replaced by a flat one at its eaves, which from
+   * a kilometre off is the same picture for a fraction of the triangles. It shares its buffer with
+   * `indices` (the roofs first, then everything else, then the flat stand-ins), so a mesh holding
+   * the whole buffer draws either by choosing a range.
+   */
+  farIndices: Uint16Array | Uint32Array;
   /** Bounding sphere: centre + radius. */
   sphere: { x: number; y: number; z: number; r: number };
 }
@@ -131,6 +141,88 @@ function ringArea(xz: Float32Array, s: number, e: number): number {
   return a / 2;
 }
 
+/** A building's rings as the mesh uses them: the outer one anticlockwise on a north-up map, holes clockwise. Copies of (x, z). */
+function ringsOf(b: BuildingsData, bi: number): Float32Array[] {
+  const r0 = b.buildingRingStart[bi];
+  const r1 = b.buildingRingStart[bi + 1];
+  const rings: Float32Array[] = [];
+  for (let r = r0; r < r1; r++) {
+    const s = b.ringVertexStart[r];
+    const e = b.ringVertexStart[r + 1];
+    const n = e - s;
+    const area = ringArea(b.xz, s, e);
+    const wantCcw = r === r0;
+    const reverse = wantCcw ? area < 0 : area > 0;
+    const out = new Float32Array(n * 2);
+    for (let k = 0; k < n; k++) {
+      const src = reverse ? s + (n - 1 - k) : s + k;
+      out[k * 2] = b.xz[src * 2];
+      out[k * 2 + 1] = b.xz[src * 2 + 1];
+    }
+    rings.push(out);
+  }
+  return rings;
+}
+
+/** Every triangle of a roof shell, any flat tops included: indices as the shell gives them (shared/roofs.ts). */
+export function shellFaces(ring: ArrayLike<number>, shell: RoofShell): number[] {
+  if (shell.caps.length === 0) return shell.triangles;
+  const n = ring.length >> 1;
+  const out = shell.triangles.slice();
+  for (const cap of shell.caps) {
+    const flat: number[] = [];
+    for (const id of cap) {
+      if (id < n) flat.push(ring[id * 2], ring[id * 2 + 1]);
+      else flat.push(shell.points[(id - n) * 3], shell.points[(id - n) * 3 + 1]);
+    }
+    for (const t of earcut(flat, undefined, 2)) out.push(cap[t]);
+  }
+  return out;
+}
+
+/** The seed a building's looks are drawn from: its first corner as stored, so it is the same wherever it is asked for. */
+function seedOf(b: BuildingsData, bi: number): number {
+  const first = b.ringVertexStart[b.buildingRingStart[bi]];
+  return buildingSeed(b.xz[first * 2], b.xz[first * 2 + 1]);
+}
+
+/** What goes on top of a building: a ridge roof, a folded one, or neither (a flat roof). */
+interface Roof {
+  rings: Float32Array[];
+  plan: RoofPlan | null;
+  shell: RoofShell | null;
+  /** The folded roof's triangles, its flat top included. */
+  faces: number[];
+}
+
+function roofOf(b: BuildingsData, bi: number, quality: QualityTier): Roof {
+  const rings = ringsOf(b, bi);
+  if (quality !== 'high' || rings.length !== 1) return { rings, plan: null, shell: null, faces: [] };
+  const height = b.topY[bi] - b.baseY[bi];
+  const seed = seedOf(b, bi);
+  const kind = pitchedStyle(b.style[bi]);
+  const plan = roofPlan(rings[0], height, seed, kind);
+  if (plan.kind !== 'flat') return { rings, plan, shell: null, faces: [] };
+  const shell = roofShell(rings[0], height, seed, kind);
+  if (!shell) return { rings, plan: null, shell: null, faces: [] };
+  const faces = shellFaces(rings[0], shell);
+  // A flat top is triangulated here, and an awkward one can come out wrong: the roof is only used
+  // if, seen from above, its triangles still add up to the footprint.
+  if (shell.caps.length > 0) {
+    const ring = rings[0];
+    const n = ring.length / 2;
+    const at = (id: number) => (id < n ? [ring[id * 2], ring[id * 2 + 1]] : [shell.points[(id - n) * 3], shell.points[(id - n) * 3 + 1]]);
+    let covered = 0;
+    for (let t = 0; t < faces.length; t += 3) {
+      const [a, bb, c] = [at(faces[t]), at(faces[t + 1]), at(faces[t + 2])];
+      covered += Math.abs((bb[0] - a[0]) * (c[1] - a[1]) - (bb[1] - a[1]) * (c[0] - a[0])) / 2;
+    }
+    const area = Math.abs(ringArea(ring, 0, n));
+    if (Math.abs(covered - area) > SHELL.tolerance * area) return { rings, plan: null, shell: null, faces: [] };
+  }
+  return { rings, plan: null, shell, faces };
+}
+
 /** Counts for sizing buffers: enough for any roof the building could be given. */
 function countChunk(b: BuildingsData, ids: number[]): { verts: number; tris: number } {
   let verts = 0;
@@ -150,24 +242,33 @@ function countChunk(b: BuildingsData, ids: number[]): { verts: number; tris: num
 
 export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quality: QualityTier = 'high'): ChunkGeometry {
   const cap = countChunk(b, ids);
+  // Roofs first, so the buffers have room for the folded ones, whose size is not known from the footprint.
+  const roofs = ids.map((bi) => roofOf(b, bi, quality));
+  for (const r of roofs) {
+    if (!r.shell) continue;
+    cap.verts += r.shell.points.length / 3;
+    cap.tris += r.faces.length / 3;
+  }
   const positions = new Float32Array(cap.verts * 3);
   const style = new Uint16Array(cap.verts * STYLE_SIZE);
   const idx = new Uint32Array(cap.tris * 3);
   let nv = 0;
   let ni = 0;
+  // Pitched roofs, and the flat ones that stand in for them from far away, are kept apart from everything else.
+  const near: number[] = [];
+  const far: number[] = [];
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
-  for (const bi of ids) {
+  for (let at = 0; at < ids.length; at++) {
+    const bi = ids[at];
     const r0 = b.buildingRingStart[bi];
-    const r1 = b.buildingRingStart[bi + 1];
     const baseY = b.baseY[bi];
     const topY = b.topY[bi];
     const st = b.style[bi];
     const height = topY - baseY;
-    // The building's own number comes from its first corner as stored, so it is the same wherever it is asked for.
     const first = b.ringVertexStart[r0];
-    const seed = buildingSeed(b.xz[first * 2], b.xz[first * 2 + 1]);
+    const seed = seedOf(b, bi);
     const word = styleWord(st, seed);
     const put = (x: number, y: number, z: number, w0: number, heightDm: number, eaveDm: number): number => {
       positions[nv * 3] = x;
@@ -180,28 +281,11 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
       return nv++;
     };
 
-    // Gather rings, normalised: outer CCW, holes CW (north-up). Local copies of (x, z).
-    const rings: Float32Array[] = [];
-    for (let r = r0; r < r1; r++) {
-      const s = b.ringVertexStart[r];
-      const e = b.ringVertexStart[r + 1];
-      const n = e - s;
-      const area = ringArea(b.xz, s, e);
-      const wantCcw = r === r0;
-      const reverse = wantCcw ? area < 0 : area > 0;
-      const out = new Float32Array(n * 2);
-      for (let k = 0; k < n; k++) {
-        const src = reverse ? s + (n - 1 - k) : s + k;
-        out[k * 2] = b.xz[src * 2];
-        out[k * 2 + 1] = b.xz[src * 2 + 1];
-      }
-      rings.push(out);
-    }
-
-    // A pitched roof, where the footprint and the tier allow one: the walls then stop at the eaves.
-    const plan = quality === 'high' && rings.length === 1 ? roofPlan(rings[0], height, seed, pitchedStyle(st)) : null;
-    const pitched = plan !== null && plan.kind !== 'flat';
-    const wallTop = pitched ? topY - plan.rise : topY;
+    // Its rings (outer anticlockwise, holes clockwise, north-up), and its roof where the footprint
+    // and the tier allow one: the walls then stop at the eaves.
+    const { rings, plan, shell, faces } = roofs[at];
+    const pitched = plan !== null;
+    const wallTop = topY - (plan ? plan.rise : shell ? shell.rise : 0);
     const heightDm = dm(height);
     const eaveDm = dm(wallTop - baseY);
 
@@ -239,8 +323,8 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
       }
     }
 
-    /** A roof triangle, wound to face the sky (or left as given if it stands upright). */
-    const roofTri = (a: number, bb: number, c: number) => {
+    /** A roof triangle, wound to face the sky (or left as given if it stands upright). Into `out`, or with the walls. */
+    const roofTri = (a: number, bb: number, c: number, out?: number[]) => {
       const ux = positions[bb * 3] - positions[a * 3];
       const uz = positions[bb * 3 + 2] - positions[a * 3 + 2];
       const vx = positions[c * 3] - positions[a * 3];
@@ -250,9 +334,12 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
       const uy = positions[bb * 3 + 1] - positions[a * 3 + 1];
       const vy = positions[c * 3 + 1] - positions[a * 3 + 1];
       if (Math.abs(up) < 1e-9 && Math.abs(uy * vz - uz * vy) < 1e-9 && Math.abs(ux * vy - uy * vx) < 1e-9) return;
-      idx[ni++] = a;
-      idx[ni++] = up < 0 ? c : bb;
-      idx[ni++] = up < 0 ? bb : c;
+      if (out) out.push(a, up < 0 ? c : bb, up < 0 ? bb : c);
+      else {
+        idx[ni++] = a;
+        idx[ni++] = up < 0 ? c : bb;
+        idx[ni++] = up < 0 ? bb : c;
+      }
     };
 
     if (pitched) {
@@ -265,9 +352,18 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
         const j = (k + 1) % n;
         const tk = ringTop[0] + k;
         const tj = ringTop[0] + j;
-        roofTri(tk, tj, ridge[plan.end[j]]);
-        if (plan.end[k] !== plan.end[j]) roofTri(tk, ridge[plan.end[j]], ridge[plan.end[k]]);
+        roofTri(tk, tj, ridge[plan.end[j]], near);
+        if (plan.end[k] !== plan.end[j]) roofTri(tk, ridge[plan.end[j]], ridge[plan.end[k]], near);
       }
+      flatRoof(far);
+    } else if (shell) {
+      // A folded roof comes as corners above the eaves and the triangles between them and the wall tops.
+      const n = rings[0].length / 2;
+      const added: number[] = [];
+      for (let k = 0; k < shell.points.length; k += 3) added.push(put(shell.points[k], wallTop + shell.points[k + 2], shell.points[k + 1], word, heightDm, eaveDm));
+      const corner = (i: number) => (i < n ? ringTop[0] + i : added[i - n]);
+      for (let t = 0; t < faces.length; t += 3) roofTri(corner(faces[t]), corner(faces[t + 1]), corner(faces[t + 2]), near);
+      flatRoof(far);
     } else {
       flatRoof();
     }
@@ -303,8 +399,8 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
       }
     }
 
-    // A flat roof: earcut over the top ring (outer + holes).
-    function flatRoof() {
+    // A flat roof: earcut over the top ring (outer + holes). Into `out`, or with the walls.
+    function flatRoof(out?: number[]) {
     const flat: number[] = [];
     const holes: number[] = [];
     const map: number[] = [];
@@ -332,9 +428,12 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
         bb = c;
         c = tmp;
       }
-      idx[ni++] = map[a];
-      idx[ni++] = map[bb];
-      idx[ni++] = map[c];
+      if (out) out.push(map[a], map[bb], map[c]);
+      else {
+        idx[ni++] = map[a];
+        idx[ni++] = map[bb];
+        idx[ni++] = map[c];
+      }
     }
     }
     for (let v = bottomStart; v < nv; v++) {
@@ -364,13 +463,18 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
 
   const pos = positions.slice(0, nv * 3);
   const sty = style.slice(0, nv * STYLE_SIZE);
-  const indices = nv < 65536 ? Uint16Array.from(idx.subarray(0, ni)) : idx.slice(0, ni);
+  // One buffer: the pitched roofs, then everything else, then their flat stand-ins.
+  const all = nv < 65536 ? new Uint16Array(near.length + ni + far.length) : new Uint32Array(near.length + ni + far.length);
+  all.set(near, 0);
+  all.set(idx.subarray(0, ni), near.length);
+  all.set(far, near.length + ni);
   return {
     key,
     buildingCount: ids.length,
     positions: pos,
     style: sty,
-    indices,
+    indices: all.subarray(0, near.length + ni),
+    farIndices: all.subarray(near.length),
     sphere: { x: cx, y: cy, z: cz, r: Math.sqrt(r2) },
   };
 }
