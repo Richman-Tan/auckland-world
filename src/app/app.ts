@@ -35,14 +35,13 @@ import type {
 import { NO_CONTROLS } from './contracts';
 import { type AppEvent, type AppState, simulationRunning, transition } from './fsm';
 import { createGovernor } from './governor';
+import { createPacer } from './pacing';
 import { placeStops, spawnPoint } from './placement';
 import { TOUR_ORDER, createProgress, onward } from './progress';
 import { type Route, pageHref, pageIndex, parseRoute, routeOf, routeTitle, samePlace, sameRoute, searchFor } from './route';
 import { type Settings, createSettings } from './settings';
 import { browserStorage } from './storage';
 
-const STEP = 1 / 60;
-const MAX_STEPS_PER_FRAME = 60;
 /** How long to wait for a lost WebGL context to come back before showing the error screen. */
 const CONTEXT_RESTORE_MS = 5000;
 /** How long the title screen's camera takes to settle in once the city is shown. */
@@ -683,7 +682,7 @@ export function startApp(): void {
   /* ------------------------------------------------------------------- loop */
 
   let last = performance.now();
-  let acc = 0;
+  const pacer = createPacer();
   let toastCooldown = 0;
   let placeName: string | null = null;
   let placeTimer = 0;
@@ -839,15 +838,15 @@ export function startApp(): void {
 
     if (simulationRunning(state)) {
       if (state.kind === 'autopilot' && input?.hasFlightInput()) dispatch({ type: 'CANCEL_AUTOPILOT' });
-      warp = state.kind === 'autopilot' && autopilot ? Math.max(1, Math.round(autopilot.status().warp)) : 1;
-      acc += dt;
-      let steps = 0;
-      while (acc >= STEP && steps < MAX_STEPS_PER_FRAME) {
-        acc -= STEP;
-        for (let w = 0; w < warp && steps < MAX_STEPS_PER_FRAME; w++) {
-          copyPose(prevPose, l.sim.state);
-          const res = l.sim.step(STEP, controlsFor(l), l.world.query);
-          steps++;
+      // The autopilot asks for a time warp; flying by hand is real time. The pacer builds up to it and
+      // eases off it (so taking the controls back sheds the speed over a moment, not in one frame),
+      // runs the steps, and says how far between the last two ticks to draw the plane.
+      const paced = pacer.advance(
+        dt,
+        state.kind === 'autopilot' && autopilot ? autopilot.status().warp : 1,
+        () => copyPose(prevPose, l.sim.state),
+        (stepS) => {
+          const res = l.sim.step(stepS, controlsFor(l), l.world.query);
           if (res.respawned) ui.toast('Recovered to a safe altitude.', 'warn');
           else if (res.collided && toastCooldown <= 0) {
             ui.toast('Bump!', 'warn');
@@ -863,12 +862,13 @@ export function startApp(): void {
             if (st.phase !== state.phase) dispatch({ type: 'AUTOPILOT_PHASE', phase: st.phase });
             if (st.arrived) {
               dispatch({ type: 'ARRIVED' });
-              break;
+              return true;
             }
           }
-        }
-      }
-      if (steps >= MAX_STEPS_PER_FRAME) acc = 0;
+          return false;
+        },
+      );
+      warp = paced.warp;
 
       const prox = l.proximity.update(l.sim.state.pos);
       if (prox.current !== proximityCurrent) {
@@ -877,8 +877,8 @@ export function startApp(): void {
         updatePrompt();
       }
 
-      // Interpolate between the last two steps for smooth rendering.
-      const t = warp > 1 ? 1 : acc / STEP;
+      // Draw the plane part way between the last two ticks: as far along as the time left over.
+      const t = paced.blend;
       copyPose(renderPose, l.sim.state);
       renderPose.pos.x = prevPose.pos.x + (l.sim.state.pos.x - prevPose.pos.x) * t;
       renderPose.pos.y = prevPose.pos.y + (l.sim.state.pos.y - prevPose.pos.y) * t;
@@ -1022,6 +1022,9 @@ export function startApp(): void {
         return {
           loaded: true,
           pose: structuredClone(l.sim.state),
+          // Where the plane was last drawn, which is not where the simulation has it: the picture is
+          // a blend of the last two steps. This is the one to watch when judging how smoothly it moves.
+          drawn: { x: renderPose.pos.x, y: renderPose.pos.y, z: renderPose.pos.z },
           stats: l.world.stats(),
           proximity: proximityCurrent,
           detail: { level: detailLevel, ...ladder[detailLevel], governorFps: Math.round(governor.fps), idleFrames },

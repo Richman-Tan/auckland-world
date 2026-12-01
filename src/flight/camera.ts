@@ -71,7 +71,8 @@ export function createChaseCamera(): ChaseCamera {
       behind += ((s.boosting ? CAMERA.behindBoost : CAMERA.behind) - behind) * (1 - Math.exp(-d * 3));
       desired(s, behind, target);
       // Critically damped spring, exact step: x(t) = T + (c1 + c2 t) e^{-wt}.
-      const w = CAMERA.omega * Math.min(Math.max(warp, 1), 8);
+      // The faster time runs, the stiffer the spring, so the camera keeps up with the warp.
+      const w = CAMERA.omega * Math.min(Math.max(warp, 1), 10);
       const e = Math.exp(-w * d);
       const p = camera.position;
       const c1x = p.x - target.x;

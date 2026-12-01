@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAutopilot } from '../src/flight/autopilot';
+import { AUTOPILOT, createAutopilot } from '../src/flight/autopilot';
 import { createFlightSim } from '../src/flight/flightModel';
 import { FAKE_DIR, loadWorld } from './flightWorld';
 
@@ -18,15 +18,21 @@ describe('autopilot behaviour', () => {
     let lastProgress = 0;
     let maxWarp = 0;
     let t = 0;
+    const cruise: number[] = [];
     while (!ap.status().arrived && t < 120) {
       const before = { ...sim.state.pos };
-      sim.step(DT, ap.update(sim.state, world), world);
+      const controls = ap.update(sim.state, world);
+      // It never boosts: time warp is what shortens the trip, and a boost that comes and goes would
+      // be the plane surging and sagging several times a second once time is sped up.
+      expect(controls.boost).toBe(false);
+      sim.step(DT, controls, world);
+      if (ap.status().phase === 'cruise' && t > 6) cruise.push(sim.state.speed);
       t += DT;
       maxJump = Math.max(maxJump, Math.hypot(sim.state.pos.x - before.x, sim.state.pos.y - before.y, sim.state.pos.z - before.z));
       const s = ap.status();
       if (phases[phases.length - 1] !== s.phase) phases.push(s.phase);
       expect(s.warp).toBeGreaterThanOrEqual(1);
-      expect(s.warp).toBeLessThanOrEqual(8);
+      expect(s.warp).toBeLessThanOrEqual(AUTOPILOT.warpMax);
       expect(s.etaS).toBeGreaterThanOrEqual(0);
       expect(s.progress).toBeGreaterThanOrEqual(lastProgress - 0.02);
       lastProgress = s.progress;
@@ -37,6 +43,9 @@ describe('autopilot behaviour', () => {
     expect(phases).toEqual(['climb', 'cruise', 'descend', 'arrive']);
     expect(maxJump).toBeLessThan(130 / 60 + 0.5); // no teleporting
     expect(maxWarp).toBeGreaterThan(4);
+    // On the cruise its speed holds steady, within a few metres a second.
+    expect(cruise.length).toBeGreaterThan(60);
+    expect(Math.max(...cruise) - Math.min(...cruise)).toBeLessThan(8);
   });
 
   it('detours around the Sky Tower when it is on the straight line', () => {

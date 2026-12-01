@@ -26,7 +26,16 @@ export const AUTOPILOT = {
   cruiseMax: 520,
   towerAvoid: 150,
   towerSide: 200,
-  boostFarM: 1500,
+  /**
+   * The time warp on the cruise: one for every this many metres still to go, up to warpMax. The
+   * warp is what shortens a crossing. The boost is not used for it: its reserve gives a second of
+   * boost in every four, and at eight times the pace that is the plane surging and sagging twice a
+   * second, with the camera pulling back and in each time.
+   */
+  warpPerM: 480,
+  warpMax: 10,
+  /** Never slower than this on the cruise: the descent that follows it runs at twice the pace, and slowing below that only to speed up again reads as a hitch. */
+  warpCruiseMin: 2,
   descentAngle: 10 * DEG,
   arriveFactor: 1.2,
   waypointReach: 90,
@@ -151,11 +160,9 @@ export function createAutopilot(target: StopPlacement, world: WorldQuery, from: 
         warp = Math.abs(err) < 0.4 ? 2 : 1;
       } else {
         pitch = altitudePitch(state, p.cruiseY, 12 * DEG, 12 * DEG, needed);
-        warp = clamp(remaining / 600, 1, 8);
+        warp = clamp(remaining / AUTOPILOT.warpPerM, AUTOPILOT.warpCruiseMin, AUTOPILOT.warpMax);
       }
-      const farEnough = phase === 'cruise' && remaining > AUTOPILOT.boostFarM && Math.abs(err) < 0.35;
-      const boost = farEnough && (state.boosting ? state.boost > 0 : state.boost > 0.25);
-      controls = { turn, pitch, boost };
+      controls = { turn, pitch, boost: false };
     }
 
     progress = arrived ? 1 : clamp(1 - remaining / Math.max(p.totalM, 1), 0, 1);
