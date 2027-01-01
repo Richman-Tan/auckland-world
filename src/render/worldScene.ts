@@ -15,6 +15,7 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
+  NearestFilter,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
@@ -53,6 +54,7 @@ import { INSTANCE_SIZE, POHUTUKAWA, SPECIES, type TreeField, gatherTrees, treeSh
 import { Beacons } from './beacons';
 import {
   createAmbientMaterial,
+  type Mirror,
   createBuildingMaterial,
   createLandmarkMaterial,
   createOutskirtsMaterial,
@@ -202,7 +204,22 @@ export class WorldSceneImpl implements WorldScene {
     const b = meta.bounds;
     const rect = new Vector4(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
     const waterGeo = track(new PlaneGeometry(30000, 30000).rotateX(-Math.PI / 2));
-    const water = new Mesh(waterGeo, track(createWaterMaterial(sh, ground, rect, this.shoreLod)));
+    // What the water mirrors: the tops of the city, as a picture the shader can follow a ray through.
+    // Left out on the lowest tier, where every pixel's work counts.
+    const sky = parts.built.skyline;
+    let mirror: Mirror | undefined;
+    if (sky) {
+      const picture = track(new DataTexture(sky.data, sky.width, sky.height, RGFormat, UnsignedByteType));
+      picture.minFilter = NearestFilter;
+      picture.magFilter = NearestFilter;
+      picture.generateMipmaps = false;
+      picture.unpackAlignment = 1;
+      picture.needsUpdate = true;
+      const levels: Vector4[] = [];
+      for (let l = 0; l < sky.levels.length / 4; l++) levels.push(new Vector4(sky.levels[l * 4], sky.levels[l * 4 + 1], sky.levels[l * 4 + 2], sky.levels[l * 4 + 3]));
+      mirror = { texture: picture, grid: new Vector4(sky.x0, sky.z0, sky.cell, Math.max(1, sky.tallest)), levels };
+    }
+    const water = new Mesh(waterGeo, track(createWaterMaterial(sh, ground, rect, this.shoreLod, mirror)));
     water.position.set(0, meta.water.level, 0);
     water.frustumCulled = false;
     water.renderOrder = 10;

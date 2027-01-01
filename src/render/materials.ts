@@ -18,6 +18,7 @@ import {
 } from 'three';
 import { LAND_CLASSES, LAND_COLOUR } from '../shared/land';
 import { ACCENTS, GROUND, type PaletteKey, SKY, WATER, hexToRgb } from '../shared/palette';
+import { SKYLINE_LEVELS, SKYLINE_UNIT } from '../world/skyline';
 import { HEIGHT_BITS, HEIGHT_MASK, LAYER_STEP } from '../world/wallLayers';
 import { LAND_LIB, LAND_UNIFORMS } from './groundChunks';
 import { COMMON_UNIFORMS, FRAG_OUT, PIXEL_LIB, VERT_WORLD } from './shaderChunks';
@@ -264,7 +265,16 @@ void main() {
  * pixels: so the foam and the pale shallows follow the shore as smooth bands rather than as the
  * image's squares.
  */
-export function createWaterMaterial(shared: SharedUniforms, ground: Texture, rect: Vector4, shoreLod = 1): ShaderMaterial {
+export interface Mirror {
+  /** The skyline picture (world/skyline.ts). */
+  texture: Texture;
+  /** x0, z0, the finest square in metres, and the tallest top above the water. */
+  grid: Vector4;
+  /** For each level: where it sits in the picture and its size in squares. */
+  levels: Vector4[];
+}
+
+export function createWaterMaterial(shared: SharedUniforms, ground: Texture, rect: Vector4, shoreLod = 1, mirror?: Mirror): ShaderMaterial {
   return make(
     shared,
     VERT_WORLD,
@@ -277,6 +287,47 @@ uniform vec3 uShallow;
 uniform vec3 uFoam;
 uniform vec3 uSparkle;
 uniform float uShoreLod;
+uniform sampler2D uSkyline;
+uniform vec4 uSkyGrid;
+uniform vec4 uSkyLevel[${SKYLINE_LEVELS}];
+uniform float uMirror;
+
+// What a ray off the water meets first: from p, along d over the ground, rising m for each metre.
+// It starts on coarse squares, each holding the highest top within it, and only looks at finer
+// ones where that top is above the ray; past a square it moves to the square's far edge. Returns
+// how far the ray went, or -1, and what the square holds: its top above the water and how much
+// of that is building, in metres.
+float skylineHit(vec2 p, vec2 d, float m, float tMax, out vec2 found) {
+  found = vec2(0.0);
+  vec2 inv = 1.0 / max(abs(d), vec2(1e-4));
+  vec2 fwd = step(vec2(0.0), d);
+  int lod = 2;
+  float t = 1.0;
+  for (int i = 0; i < 40; i++) {
+    if (t > tMax) break;
+    float size = uSkyGrid.z * exp2(float(lod));
+    vec2 g = (p + d * t - uSkyGrid.xy) / size;
+    vec2 gi = floor(g);
+    vec4 lv = uSkyLevel[lod];
+    vec2 s = vec2(0.0);
+    if (gi.x >= 0.0 && gi.y >= 0.0 && gi.x < lv.z && gi.y < lv.w) s = texelFetch(uSkyline, ivec2(lv.xy + gi), 0).rg * ${(255 * SKYLINE_UNIT).toFixed(1)};
+    if (s.x > m * t + 1.0) {
+      if (lod == 0) {
+        found = s;
+        return t;
+      }
+      lod--;
+    } else {
+      vec2 f = g - gi;
+      vec2 toEdge = mix(f, 1.0 - f, fwd) * inv;
+      t += (min(toEdge.x, toEdge.y) + 0.01) * size;
+      // Out of the square four of these make up: look more coarsely again.
+      vec2 next = floor((p + d * t - uSkyGrid.xy) / size);
+      if (lod < ${SKYLINE_LEVELS - 1} && floor(next * 0.5) != floor(gi * 0.5)) lod++;
+    }
+  }
+  return -1.0;
+}
 
 void main() {
   vec2 p = vWorld.xz;
@@ -321,9 +372,55 @@ void main() {
   foam *= 1.0 - smoothstep(1400.0, 2400.0, dist);
   c = mix(c, uFoam * uAmbient, clamp(foam, 0.0, 1.0));
 
+  vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
+  // The city in the water: its buildings as pale shapes by day and their windows as lights by
+  // night, upside down and broken up the way ripples break a reflection. Each row of the screen
+  // looks a little to one side of true, swaying slowly, and loses stretches that drift along it.
+  // Nothing in it is rolled afresh from one moment to the next: it moves, and does not flicker.
+  if (uMirror > 0.5 && dist < 3000.0 && R.y > 0.004) {
+    float row = floor(gl_FragCoord.y);
+    float own = hash21(vec2(row, 3.0));
+    float jig = 0.5 * sin(row * 0.45 + t * 1.1);
+    float lost = step(0.26, hash21(vec2(row, floor((gl_FragCoord.x + t * (own - 0.5) * 8.0) / 14.0 + own * 14.0))));
+    vec2 d2 = normalize(R.xz);
+    d2 = normalize(d2 + vec2(-d2.y, d2.x) * jig * 0.02);
+    float m = R.y / max(length(R.xz), 1e-4) * (1.0 + 0.3 * (q - 0.5));
+    float tMax = min(1700.0, uSkyGrid.w / m);
+    vec2 found;
+    float th = skylineHit(p, d2, m, tMax, found);
+    if (th > 0.0) {
+      // Stronger the lower the eye is to the water, and fading out towards the tops.
+      float grazing = 0.3 + 0.7 * pow(1.0 - clamp(V.y, 0.0, 1.0), 2.0);
+      float k = grazing * lost * (1.0 - smoothstep(0.65 * tMax, tMax, th)) * (1.0 - smoothstep(2200.0, 3000.0, dist));
+      if (found.y > 0.0) {
+        // A building: which window of it, by three metres along the wall and a storey up it. The
+        // lights are not the building's own (this knows its height and nothing else about it),
+        // but they are as many, as warm, and in the same place every time.
+        vec2 hit = p + d2 * th;
+        vec2 win = floor(hit / 3.0);
+        float storey = floor((m * th - (found.x - found.y)) / 3.2);
+        float block = hash21(floor(hit / 18.0));
+        c = mix(c, mix(uFogColor, vec3(0.56, 0.6, 0.62) * uLightMid, 0.6), 0.42 * k);
+        float share = 0.4 * (0.35 + 1.3 * block);
+        float lit = step(1.0 - share, hash21(win + storey * 7.3));
+        vec3 lamp = mix(vec3(1.0, 0.82, 0.45), vec3(0.62, 0.74, 0.86), step(0.72, hash21(win.yx + storey)));
+        // From far enough that a pixel holds a window or more, single windows would be a different
+        // roll of the dice every frame the camera moved. There the water takes the glow of as many
+        // as are lit instead, and the broken rows are what is left of the pattern.
+        float px = (dist + th) * 0.7 * length(fwidth(V));
+        float far = smoothstep(0.3, 0.8, px / 3.0);
+        lit = mix(lit, share, far);
+        lamp = mix(lamp, vec3(0.89, 0.8, 0.56), far);
+        c = mix(c, lamp, 0.85 * lit * k * uNight);
+      } else {
+        // the shore itself, as a darker edge
+        c *= 1.0 - 0.18 * k;
+      }
+    }
+  }
+
   // sparse sparkles
   float h = hash21(floor(p / 4.0) + floor(t * 4.0) * 17.0);
-  vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
   float glint = max(dot(R, uSunDir), 0.0);
   float thr = 0.9993 - 0.004 * step(0.7, glint) - 0.004 * step(0.9, glint);
   float spark = step(thr, h) * (1.0 - smoothstep(300.0, 1100.0, dist));
@@ -345,6 +442,10 @@ void main() {
       uFoam: { value: col(WATER.foam) },
       uSparkle: { value: col(WATER.sparkle) },
       uShoreLod: { value: shoreLod },
+      uSkyline: { value: mirror?.texture ?? ground },
+      uSkyGrid: { value: mirror?.grid ?? new Vector4(0, 0, 6, 1) },
+      uSkyLevel: { value: mirror?.levels ?? Array.from({ length: SKYLINE_LEVELS }, () => new Vector4(0, 0, 0, 0)) },
+      uMirror: { value: mirror ? 1 : 0 },
     },
   );
 }

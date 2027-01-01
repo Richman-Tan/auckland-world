@@ -6,6 +6,7 @@ import { type CollisionGrid, buildCollisionGrid } from '../shared/collision';
 import { excludedBuildings } from '../shared/landmarkSites';
 import { type Bounds, type MapMeta, type TerrainGrid, decodeBuildings, decodeTerrain, isGzip } from '../shared/mapFormat';
 import { type ChunkGeometry, type QualityTier, extrudeBuildings } from './extrude';
+import { type Skyline, buildSkyline } from './skyline';
 import { type MeshArrays, buildOutskirtsMesh, buildTerrainMesh } from './terrainMesh';
 
 export interface BuildInput {
@@ -26,6 +27,8 @@ export interface BuildOutput {
   outskirts: MeshArrays;
   chunks: ChunkGeometry[];
   grid: CollisionGrid;
+  /** The tops of the city over the water, for what the harbour mirrors. None on the lowest tier, which does not mirror. */
+  skyline: Skyline | null;
   buildingCount: number;
 }
 
@@ -43,7 +46,8 @@ export async function buildWorld(input: BuildInput): Promise<BuildOutput> {
   const outskirts = buildOutskirtsMesh(terrain, input.bounds, input.waterLevel);
   const chunks = extrudeBuildings(buildings, { bounds: input.bounds, quality: input.quality, exclude: excludedBuildings(buildings, input.landmarks) });
   const grid = buildCollisionGrid(terrain, buildings, input.bounds, input.collisionCell, input.waterLevel, input.landmarks);
-  return { terrain, terrainMesh, outskirts, chunks, grid, buildingCount: buildings.count };
+  const skyline = input.quality === 'low' ? null : buildSkyline(grid, terrain, input.waterLevel);
+  return { terrain, terrainMesh, outskirts, chunks, grid, skyline, buildingCount: buildings.count };
 }
 
 /** Everything that can be handed over to the main thread without a copy. */
@@ -58,6 +62,7 @@ export function transferables(out: BuildOutput): ArrayBuffer[] {
   add(out.outskirts.uvs);
   add(out.outskirts.indices);
   add(out.grid.data);
+  if (out.skyline) add(out.skyline.data);
   if (out.grid.containers) add(out.grid.containers);
   for (const c of out.chunks) {
     add(c.positions);
