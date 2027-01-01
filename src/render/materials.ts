@@ -356,12 +356,23 @@ void main() {
  * the surface's own normal this works out what is being drawn, a wall or a roof, of a house, a
  * shop, an office tower or a shed, and how far up it the pixel is.
  *
- * Far away that is one flat colour, as it always was. Within uNearB of the camera the surface is
- * drawn as what it is: weatherboards, windows and a front door on a house; a glazed shopfront
- * under an awning; floors of windows on a tower, counted from its own ground floor, with a lobby
- * at the bottom and a parapet at the top; ribbed cladding and roller doors on a shed; corrugated
- * iron or tile on a pitched roof; plant on a flat one. Every pattern fades out as its period
- * nears a pixel, to the colour it averages to.
+ * A tall building is faced with what its colour says it is made of (shared/palette.ts): a curtain
+ * wall of tinted glass, ribbons of window between bands of concrete, or a window to each bay. Its
+ * windows are drawn at whatever scale the pixel can hold (`tower`): the pitch doubles with distance,
+ * each way on its own, and a block of windows is lit if the one at its corner is, so a tower across
+ * the harbour still has floors and lights and they are the same lights close to. By night four
+ * windows in ten are lit, more in some buildings than others, warm mostly and cool in offices; a
+ * few change their minds every so often; here and there a whole floor is on; some of the tallest
+ * carry a band of light round the top and a red lamp on the roof. At dusk the glass that faces the
+ * sun catches it.
+ *
+ * A low building within uNearB of the camera is drawn as what it is: weatherboards, windows and a
+ * front door on a house; a glazed shopfront under an awning; ribbed cladding and roller doors on a
+ * shed; corrugated iron or tile on a pitched roof; plant on a flat one. Every pattern fades out as
+ * its period nears a pixel, to the colour it averages to. Further off it is one colour, with the
+ * same windows still lit at night.
+ *
+ * Every wall darkens a little towards the ground, and at night the street's light climbs it.
  */
 export function createBuildingMaterial(shared: SharedUniforms): ShaderMaterial {
   return make(
@@ -385,6 +396,107 @@ uniform float uNearB;
 
 const vec3 GLASS = vec3(0.16, 0.34, 0.38);
 const vec3 LAMP = vec3(1.0, 0.82, 0.45);
+const vec3 COOL = vec3(0.62, 0.74, 0.86);
+const vec3 STREET = vec3(1.0, 0.72, 0.38);
+
+// The share of a pixel (f - h to f + h, measured in windows) that lies between a and b of a window,
+// the windows repeating. What a hard edge becomes when a window is only a pixel or two across.
+float cover(float f, float h, float a, float b) {
+  float lo = f - h;
+  float hi = f + h;
+  float c = clamp(hi, a, b) - clamp(lo, a, b);
+  c += clamp(hi - 1.0, a, b) - clamp(lo - 1.0, a, b);
+  c += clamp(hi + 1.0, a, b) - clamp(lo + 1.0, a, b);
+  return c / (hi - lo);
+}
+
+// What shines in the window, or block of windows, named id: its colour times how strongly, and
+// how strongly. A lamp at night, or a low sun caught in the glass (glint).
+vec4 lampIn(vec2 id, int kind, float seed, float share, float glint) {
+  // Ribbons light three bays at a time, as the rooms behind them run.
+  vec2 lid = kind == 1 ? vec2(floor(id.x / 3.0), id.y) : id;
+  float roll = hash21(lid + vec2(seed * 0.37, 0.0));
+  // One window in twelve changes its mind every ten seconds or so.
+  float fickle = step(0.92, hash21(lid + 5.3));
+  float turn = floor(uTime / (7.0 + 9.0 * hash21(lid + 1.9)) + roll * 8.0);
+  roll = mix(roll, hash21(lid + vec2(turn * 0.731, seed)), fickle);
+  float lit = step(1.0 - share, roll);
+  vec3 lamp = mix(LAMP, COOL, step(kind == 0 ? 0.5 : 0.76, hash21(lid.yx + seed))) * (0.6 + 0.4 * hash21(lid + 3.7));
+  if (kind <= 1) {
+    // An office floor left on, end to end.
+    float whole = step(1.0 - 0.045 * uNight, hash21(vec2(id.y, seed + 40.0)));
+    lit = max(lit, whole);
+    lamp = mix(lamp, COOL, whole);
+  }
+  float a = lit * (0.3 + 0.7 * uNight);
+  float g = glint * step(kind == 0 ? 0.35 : 0.7, hash21(lid + 11.3));
+  return g > a ? vec4(vec3(1.0, 0.7, 0.4) * g, g) : vec4(lamp * a, a);
+}
+
+// The wall of a tall building, at the scale it is seen at.
+vec3 tower(vec3 alb, vec3 shade, vec3 n, float along, float up, float height, int wallI, float seed, float pxA, float pxY) {
+  float b1 = fract(seed * 0.381);
+  float b2 = fract(seed * 0.723);
+  vec3 wall = alb * shade;
+  // 0 a glass curtain wall, 1 ribbons of window, 2 a window to each bay
+  int kind = wallI <= 2 ? (b1 < 0.72 ? 0 : 1) : (wallI <= 5 ? (b1 < 0.5 ? 1 : 2) : (b1 < 0.14 ? 1 : 2));
+  // No two buildings are set out quite alike.
+  vec2 pitch = vec2(2.5 + 0.9 * b2, 3.05 + 0.75 * fract(seed * 0.157));
+  vec2 px = vec2(pxA, pxY);
+  // The pitch doubles, each way on its own, until a window is a couple of pixels.
+  vec2 s = exp2(max(vec2(0.0), ceil(log2(px * 1.7 / pitch))));
+  vec2 q = vec2(along, up - 0.8) / (pitch * s);
+  // A block of windows is named for the window at its corner.
+  vec2 id = floor(q) * s;
+  vec2 f = fract(q);
+  // Half a pixel, in windows; and how far the hard edges have given way to shares of a pixel,
+  // which is what keeps a far wall from glittering as the camera moves.
+  vec2 h = max(0.5 * px / (pitch * s), vec2(0.0005));
+  float soft = smoothstep(0.08, 0.18, max(h.x, h.y));
+
+  // The opening in each bay: glass nearly to the edges, a ribbon between mullions, or a window.
+  vec2 a = kind == 0 ? vec2(0.10, 0.18) : (kind == 1 ? vec2(0.08, 0.28) : vec2(0.18, 0.28));
+  vec2 b = kind == 0 ? vec2(1.0, 1.0) : (kind == 1 ? vec2(1.0, 0.80) : vec2(0.82, 0.80));
+  float hard = step(a.x, f.x) * step(f.x, b.x) * step(a.y, f.y) * step(f.y, b.y);
+  float win = mix(hard, cover(f.x, h.x, a.x, b.x) * cover(f.y, h.y, a.y, b.y), soft);
+  win *= step(0.8, up) * step(up, height - 1.0);
+
+  // By day: glass takes a tint of its own and more of the sky the higher it goes, and a pane here
+  // and there is a shade off its neighbours, as blinds make them.
+  float rise = clamp(up / max(height, 1.0), 0.0, 1.0);
+  vec3 tint = b2 < 0.4 ? vec3(0.17, 0.4, 0.47) : (b2 < 0.75 ? vec3(0.2, 0.31, 0.5) : vec3(0.36, 0.32, 0.27));
+  float blind = 1.0 + (0.24 * hash21(id + 9.1) - 0.12) * (1.0 - 0.6 * soft);
+  vec3 glass = (kind == 0 ? mix(tint, uFogColor, 0.08 + 0.34 * rise) * mix(shade, vec3(1.0), 0.32) : mix(alb * 0.42, GLASS, 0.65) * shade) * blind;
+
+  // Who is in, and a low sun in the glass that faces it. A pixel that lies across two windows
+  // takes its share of each.
+  float share = mix(0.1, 0.4, uNight) * (0.35 + 1.3 * b2);
+  float low = (1.0 - smoothstep(0.2, 0.5, uSunDir.y)) * (1.0 - uNight);
+  float glint = 0.8 * low * smoothstep(0.35, 0.8, dot(normalize(n.xz + 0.0001), normalize(uSunDir.xz + 0.0001)));
+  vec4 L = lampIn(id, kind, seed, share, glint);
+  vec2 w = clamp((h - min(f, 1.0 - f)) / (2.0 * h), 0.0, 0.5) * soft;
+  if (w.x + w.y > 0.002) {
+    vec2 side = (step(0.5, f) * 2.0 - 1.0) * s;
+    L = L * (1.0 - w.x) * (1.0 - w.y)
+      + lampIn(id + vec2(side.x, 0.0), kind, seed, share, glint) * w.x * (1.0 - w.y)
+      + lampIn(id + vec2(0.0, side.y), kind, seed, share, glint) * (1.0 - w.x) * w.y
+      + lampIn(id + side, kind, seed, share, glint) * w.x * w.y;
+  }
+  vec3 c = mix(wall, glass * (1.0 - L.a) + L.rgb, win);
+
+  // A band of light round the top of some of the tallest.
+  if (height > 45.0 && b2 > 0.68 && up > height - max(2.4, 1.8 * pxY)) {
+    vec3 crown = b1 < 0.3 ? vec3(0.3, 0.9, 0.85) : (b1 < 0.55 ? vec3(1.0, 0.75, 0.35) : (b1 < 0.8 ? vec3(0.95, 0.95, 1.0) : vec3(1.0, 0.35, 0.6)));
+    c = mix(wall * 1.2, crown, uNight);
+  }
+  return c;
+}
+
+// Whether the light is on in the window of a house named bay; past the first scale, in the block of
+// windows it stands for, which is lit less often because all of it shows.
+float homeLit(vec2 bay, float litAbove, float coarse) {
+  return step(hash21(bay), 0.72) * step(litAbove, hash21(bay + 7.0)) * max(1.0 - coarse, step(0.72, hash21(bay + 31.0)));
+}
 
 // One window, dark by day; lit ones glow at night. w is 1 inside the pane.
 vec3 pane(vec3 wall, vec3 alb, vec3 shade, float w, float lit) {
@@ -419,7 +531,10 @@ void main() {
   vec3 alb = roof ? uRoof[roofI] : uWall[wallI];
   // Far away a pitched roof is lit as if it were flat, so a suburb is not a field of two-tone specks.
   vec3 shade = lambert3(roof ? normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(450.0, 1000.0, dist))) : n);
+  // No two buildings quite the same tone.
+  alb *= 0.9 + 0.2 * fract(seed * 0.381);
   vec3 c = alb * shade;
+  float dith = bayer4(gl_FragCoord.xy);
   float near = uNearB > 1.0 ? 1.0 - smoothstep(0.75 * uNearB, uNearB, dist) : 0.0;
   // About one window in seven is lit in the afternoon; by night half of them are.
   float litAbove = mix(0.86, 0.5, uNight);
@@ -457,25 +572,13 @@ void main() {
   } else if (n.y > -0.5) {
     bool tall = height > 12.0;
     if (tall && wallI != 15) {
-      // Floors of windows, counted from the building's own ground floor: 3.2 m apart, a column
-      // every 2.8 m, a lobby at the bottom and a plain parapet at the top.
-      vec2 cell = vec2(along / 2.8, (up - 0.8) / 3.2);
-      vec2 f = fract(cell);
-      float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.28, f.y) * step(f.y, 0.80);
-      win *= step(up, height - 1.0) * step(0.8, up);
-      float fw = max(pxA / 2.8, pxY / 3.2);
-      float fade = 1.0 - smoothstep(0.22, 0.5, fw);
-      float lit = step(litAbove, hash21(floor(cell)));
-      vec3 wc = pane(alb * shade, alb, shade, win, lit);
+      c = tower(alb, shade, n, along, up, height, wallI, seed, pxA, pxY);
       if (wallI <= 5 && up < 4.0) {
         // The lobby: glass from the pavement up, between piers.
-        float glazed = step(0.5, up) * step(up, 3.5) * step(0.12, f.x) * step(f.x, 0.88);
-        wc = pane(alb * shade, alb, shade, glazed, uNight * 0.9);
+        float bayX = fract(along / 2.8);
+        float glazed = step(0.5, up) * step(up, 3.5) * step(0.12, bayX) * step(bayX, 0.88);
+        c = mix(c, pane(alb * shade, alb, shade, glazed, uNight * 0.9), keep(pxA, 2.8));
       }
-      // far away the pattern averages out to a slightly darker wall, with a warm lift from the lit
-      // windows at night so distant towers still read as occupied
-      vec3 farC = alb * shade * 0.9 + vec3(0.5, 0.38, 0.18) * (uNight * 0.24);
-      c = mix(farC, wc, fade);
     } else if (near > 0.0) {
       vec3 w = c;
       float fineY = 1.0 - smoothstep(0.25, 0.6, pxY);
@@ -530,6 +633,46 @@ void main() {
       }
       c = mix(c, w, near);
     }
+  }
+  if (!roof && n.y > -0.5) {
+    if (height <= 12.0 && wallI != 15 && wallI != 13) {
+      // A house or a shop too far off for its detail still has its lights on at night: the same
+      // windows as close to, and past that a block of them for the one at its corner.
+      vec2 pitch = vec2(3.3, 2.8);
+      vec2 px = vec2(pxA, pxY);
+      float s2 = exp2(max(0.0, ceil(log2(max(px.x / pitch.x, px.y / pitch.y) * 1.7))));
+      float coarse = step(1.5, s2);
+      vec2 q2 = vec2(along, up - 0.35) / (pitch * s2);
+      vec2 cell = floor(q2) * s2;
+      vec2 in2 = fract(q2);
+      vec2 h2 = max(0.5 * px / (pitch * s2), vec2(0.0005));
+      vec2 off = vec2(0.0, seed);
+      float lit = homeLit(cell + off, litAbove, coarse);
+      // One window in its wall, then the whole block; either way a pixel takes its share.
+      float shape = (clamp(in2.x + h2.x, 0.29, 0.71) - clamp(in2.x - h2.x, 0.29, 0.71)) * (clamp(in2.y + h2.y, 0.34, 0.75) - clamp(in2.y - h2.y, 0.34, 0.75)) / (4.0 * h2.x * h2.y);
+      if (coarse > 0.5) {
+        vec2 w2 = clamp((h2 - min(in2, 1.0 - in2)) / (2.0 * h2), 0.0, 0.5);
+        vec2 side = (step(0.5, in2) * 2.0 - 1.0) * s2;
+        lit = lit * (1.0 - w2.x) * (1.0 - w2.y)
+          + homeLit(cell + off + vec2(side.x, 0.0), litAbove, 1.0) * w2.x * (1.0 - w2.y)
+          + homeLit(cell + off + vec2(0.0, side.y), litAbove, 1.0) * (1.0 - w2.x) * w2.y
+          + homeLit(cell + off + side, litAbove, 1.0) * w2.x * w2.y;
+        shape = 1.0;
+      }
+      float room = step(0.35, up) * step(up, eave - 0.25);
+      c = mix(c, LAMP * 0.92, lit * shape * room * uNight * (1.0 - near));
+    }
+    // Darker towards the ground, in steps; and at night the street's light climbing the wall.
+    float foot = floor(smoothstep(0.0, min(9.0, 0.5 * height), up) * 3.0 + dith) / 3.0;
+    c *= mix(0.8, 1.0, clamp(foot, 0.0, 1.0));
+    float glow = floor((1.0 - smoothstep(0.0, min(7.0, 0.6 * height), up)) * 4.0 + dith) / 4.0;
+    c += STREET * 0.18 * uNight * clamp(glow, 0.0, 1.0);
+  } else if (roof && height > 55.0) {
+    // A red lamp or two on the roofs of the tallest, winking.
+    float size = max(9.0, 3.0 * pxR);
+    vec2 at = abs(fract(vWorld.xz / size) - 0.5) * size;
+    float on = step(0.86, hash21(floor(vWorld.xz / size) + seed)) * step(max(at.x, at.y), max(0.7, 0.75 * pxR));
+    c = mix(c, vec3(1.0, 0.16, 0.1), on * uNight * step(0.45, fract(uTime * 0.6 + fract(seed * 0.381))));
   }
   c *= planeShadow(vWorld);
   outColor = vec4(pixelFog(c, dist, 1.0), 1.0);

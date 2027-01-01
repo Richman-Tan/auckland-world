@@ -732,6 +732,24 @@ export class WorldSceneImpl implements WorldScene {
     without.visible = shown;
   }
 
+  /**
+   * Draw the view n times without waiting for the screen, and say how many milliseconds each took:
+   * what the picture costs the graphics card. For `window.__aw.bench()` only.
+   */
+  timeDraws(camera: Camera, n: number): number {
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    const run = (count: number) => {
+      const t0 = performance.now();
+      for (let i = 0; i < count; i++) this.render(camera);
+      // Reading a pixel back waits for everything drawn so far.
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return (performance.now() - t0) / count;
+    };
+    run(20);
+    return run(n);
+  }
+
   render(camera: Camera): void {
     if (this.px.contextLost) return;
     const t0 = performance.now();

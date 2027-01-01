@@ -1192,6 +1192,12 @@ export function startApp(): void {
       autopilot: (id: StopId) => dispatch({ type: 'ENGAGE', stop: id }),
       /** Jump to a stop through the rings (with no id: skip the flight under way). */
       jump: (id?: StopId) => dispatch({ type: 'PORTAL', stop: id }),
+      /**
+       * Draw the present view n times without waiting for the screen and say how long each took, in
+       * milliseconds: what the picture costs the graphics card, which a frame rate tied to the
+       * display cannot show.
+       */
+      bench: (n = 200) => (loaded ? loaded.world.timeDraws(loaded.camera.camera, n) : null),
       /** The jump under way, if any: seconds in, and the plan it is following. */
       jumping: () => (jump ? { t: jump.t, cut: jump.cut, plan: jump.plan } : null),
       /** In a room: stand in front of a hotspot (by id), facing it. */

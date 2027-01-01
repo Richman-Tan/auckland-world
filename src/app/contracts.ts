@@ -269,6 +269,8 @@ export interface WorldScene {
    * puts back whatever was placed for this view.
    */
   renderView(target: WebGLRenderTarget, camera: PerspectiveCamera, without: Object3D): void;
+  /** Draw the view n times without waiting for the screen: milliseconds each (a debug measure). */
+  timeDraws(camera: Camera, n: number): number;
   /** Call on window resize; returns the internal (low-res) size. */
   resize(cssWidth: number, cssHeight: number): { width: number; height: number };
   /**
