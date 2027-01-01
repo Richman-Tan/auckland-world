@@ -177,7 +177,7 @@ export class WorldSceneImpl implements WorldScene {
     // Sky: one full-screen triangle, drawn first, no depth.
     const skyGeo = track(new BufferGeometry());
     skyGeo.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-    const skyMat = track(createSkyMaterial(sh));
+    const skyMat = track(createSkyMaterial(sh, parts.built.city));
     this.sky = new Mesh(skyGeo, skyMat);
     this.sky.frustumCulled = false;
     this.sky.renderOrder = -1000;

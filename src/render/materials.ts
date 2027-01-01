@@ -49,7 +49,7 @@ const FAR_CLAMP = /* glsl */ `gl_Position.z = min(gl_Position.z, gl_Position.w *
 
 /* --------------------------------------------------------------------- sky */
 
-export function createSkyMaterial(shared: SharedUniforms): ShaderMaterial {
+export function createSkyMaterial(shared: SharedUniforms, city?: { x: number; z: number; radius: number } | null): ShaderMaterial {
   return make(
     shared,
     /* glsl */ `
@@ -66,6 +66,23 @@ uniform vec3 uZenith;
 uniform vec3 uSunColor;
 uniform vec3 uDiscColor;
 uniform float uCloud;
+uniform vec4 uCity; // the middle of the city's towers (x, z), how far they spread, and 1 if there are any
+
+// The city's lights on the haze above it. The haze is a low mound over the towers, wider than
+// they spread and a third as high, thickest in the middle; what comes back is how near this line
+// of sight passes to its middle, so from the suburbs it is a dome of light on the horizon where
+// the city is, and from in among the towers it is all around and brightest inward.
+const vec3 CITY_GLOW = vec3(0.98, 0.64, 0.4);
+float cityGlow(vec3 dir) {
+  vec3 squash = vec3(1.0, 2.8, 1.0);
+  float reach = uCity.z * 1.7;
+  vec3 o = (cameraPosition - vec3(uCity.x, 100.0, uCity.y)) * squash / reach;
+  vec3 d = normalize(dir * squash);
+  float near = length(o + d * max(-dot(o, d), 0.0));
+  // Haze is lit from below and thins upward: overhead stays dark, and keeps its stars.
+  float low = mix(1.0, 0.12, smoothstep(0.03, 0.5, dir.y));
+  return exp(-1.5 * near * near) * low * uCity.w * uNight;
+}
 
 void main() {
   vec4 v = uInvProj * vec4(vNdc, 1.0, 1.0);
@@ -75,6 +92,9 @@ void main() {
   float t = pow(e, 0.5);
   t = floor(t * 7.0 + b) / 7.0;
   vec3 col = mix(uFogColor, uZenith, clamp(t, 0.0, 1.0));
+  // in dithered steps, like the rest of the sky
+  float city = uCity.w * uNight > 0.01 ? floor(cityGlow(dir) * 5.0 + b) / 5.0 : 0.0;
+  col = mix(col, CITY_GLOW, 0.34 * city);
 
   // Stars: one pixel each, on a grid fixed to the sky, a few of them twinkling. Night only.
   if (uNight > 0.01 && dir.y > 0.02) {
@@ -86,6 +106,8 @@ void main() {
     float twinkle = 0.55 + 0.45 * step(0.5, fract(h * 91.0 + uTime * 0.35));
     // sparse, and only once it is properly dark (not at dusk)
     float star = step(0.955, h) * dot1 * twinkle * smoothstep(0.45, 0.95, uNight) * smoothstep(0.06, 0.4, dir.y);
+    // the glow drowns the faint ones near it
+    star *= 1.0 - min(1.0, city * 1.6);
     col = mix(col, vec3(0.92, 0.95, 1.0), star);
   }
 
@@ -97,7 +119,8 @@ void main() {
     float th = mix(0.85, 0.35, uCloud);
     float cover = smoothstep(th, th + 0.18, n) * smoothstep(0.0, 0.12, dir.y);
     cover = floor(cover * 3.0 + b) / 3.0;
-    col = mix(col, mix(uFogColor, uSunColor, 0.45), clamp(cover, 0.0, 1.0) * 0.85);
+    // ... and are lit from below where they pass over the city at night
+    col = mix(col, mix(mix(uFogColor, uSunColor, 0.45), CITY_GLOW, 0.45 * city), clamp(cover, 0.0, 1.0) * 0.85);
   }
 
   float s = dot(dir, uSunDir);
@@ -117,6 +140,7 @@ void main() {
       uSunColor: { value: col(SKY.sun) },
       uDiscColor: { value: new Color(1.0, 0.97, 0.85) },
       uCloud: { value: 0 },
+      uCity: { value: city ? new Vector4(city.x, city.z, city.radius, 1) : new Vector4(0, 0, 1, 0) },
     },
     { depthTest: false, depthWrite: false, side: FrontSide },
   );
