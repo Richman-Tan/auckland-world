@@ -139,7 +139,7 @@ describe('chat endpoint helpers', () => {
 describe('system prompt', () => {
   const prompt = buildSystemPrompt(content);
   it('carries the site facts and the house rules', () => {
-    for (const fact of ['Sandfield', 'DementiaGuide AI', '449 curated passages', '8.0 / 9', 'Scrum Master', 'Snowboarding', 'richmantan0@gmail.com']) {
+    for (const fact of ['Sandfield', 'DementiaGuide AI', '449 curated passages', '8.125 / 9', 'First Class Honours', 'Scrum Master', 'Snowboarding', 'richmantan0@gmail.com']) {
       expect(prompt).toContain(fact);
     }
     expect(prompt).toMatch(/rather answer properly over email/);

@@ -49,10 +49,16 @@ describe('profile', () => {
 });
 
 describe('study facts', () => {
-  it('shows the CV GPA and never 8.25', () => {
-    expect(blob).toContain('8.0 / 9');
+  it('shows the final transcript\'s GPA and honours, and never an old figure', () => {
+    expect(blob).toContain('8.125 / 9');
+    expect(blob).toContain('First Class Honours');
+    expect(blob).toContain('December 2026');
     expect(blob).not.toContain('8.25');
-    expect(blob).toContain('Dean\'s Honours List 2023 & 2024');
+    expect(blob).not.toContain('8.0 / 9');
+    expect(blob).not.toContain('8.0 out of 9');
+    // Said as finished, not as under way.
+    expect(blob).not.toMatch(/finishing a software engineering degree|What are you studying/);
+    expect(blob).toContain('Dean\'s Honours List 2023, 2024 & 2026');
     expect(blob).toContain('top 5% of cohort');
     expect(blob).toContain('2023–2026');
   });

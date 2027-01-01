@@ -11,7 +11,7 @@ export const content: SiteContent = {
     location: 'Auckland, New Zealand',
     tagline: 'I build software across web, mobile and AI, and this is my corner of Auckland.',
     intro:
-      'Hi, I am Richman. I am finishing a software engineering degree at the University of Auckland and working as a developer at Sandfield. This site is a small plane over real Auckland: fly to a beacon to see my projects, work and study, say hello, or find out what I do away from the keyboard.',
+      'Hi, I am Richman. I have just finished a software engineering degree at the University of Auckland, with First Class Honours, and I work as a developer at Sandfield. This site is a small plane over real Auckland: fly to a beacon to see my projects, work and study, say hello, or find out what I do away from the keyboard.',
     email: EMAIL,
     links: contactLinks,
   },

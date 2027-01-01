@@ -56,7 +56,7 @@
 |---|---|---|---|
 | 1 | **Projects** (pōhutukawa red) | Sky Tower | DementiaGuide AI, WIE Academy (Scrum Master, SOFTENG 761; **no repo link**, since it's private until after exams), Chudvents, Virtual Patient Simulator |
 | 2 | **Work** (kōwhai) | Sandfield, 130 Ponsonby Rd (their public address; **you confirm**) | Sandfield: intern, then Software Developer (capability level only, no client or internal names), and Fetch TCG |
-| 3 | **Study** (teal) | UoA Faculty of Engineering | BE(Hons) Software Engineering, GPA 8.0/9, Dean's Honours List 2023 and 2024, SESA Treasurer · Social Events Lead, WDCC |
+| 3 | **Study** (teal) | UoA Faculty of Engineering | BE(Hons) Software Engineering with First Class Honours (completed December 2026), GPA 8.125/9, Dean's Honours List 2023, 2024 and 2026, SESA Treasurer · Social Events Lead, WDCC |
 | 4 | **Talk to me** (cream) | Top of the Harbour Bridge truss (measured from the DSM) | Contact links and scripted "quick answers". In Phase 2 this becomes the avatar chat. |
 | 5 | **Off the clock** (volcanic green) | Maungawhau / Mt Eden summit | Snowboarding, volleyball, badminton, road trips, the beach, gaming, cooking |
 

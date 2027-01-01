@@ -280,8 +280,9 @@ describe('renderPageHtml', () => {
     const evil: SiteContent = { ...content, profile: { ...content.profile, name: '<script>alert(1)</script>' } };
     expect(renderPageHtml(evil)).not.toMatch(/<script/i);
   });
-  it('renders the GPA as on the CV', () => {
-    expect(html).toContain('8.0 / 9');
+  it('renders the GPA and the honours as on the final transcript', () => {
+    expect(html).toContain('8.125 / 9');
+    expect(html).toContain('First Class Honours');
     expect(html).not.toContain('8.25');
   });
 });

@@ -88,12 +88,12 @@ export const chatTopics: ChatTopic[] = [
   },
   {
     id: 'study',
-    prompt: 'What are you studying?',
+    prompt: 'What did you study?',
     keywords: ['study', 'studying', 'university', 'uni', 'degree', 'gpa', 'grades', 'school', 'uoa', 'honours', 'course', 'sesa', 'treasurer', 'graduate', 'graduating'],
     answer: [
       {
         type: 'text',
-        text: 'Software Engineering at the University of Auckland, a Bachelor of Engineering (Honours) from 2023 to 2026. My GPA is 8.0 out of 9, and I made the Dean\'s Honours List in 2023 and 2024. Outside class I\'m Treasurer of **SESA**, the Software Engineering Student Association, and before that I ran its social events.',
+        text: 'Software Engineering at the University of Auckland, a Bachelor of Engineering (Honours) from 2023 to 2026, which I finished in December 2026 with **First Class Honours**. My GPA was 8.125 out of 9, and I made the Dean\'s Honours List in 2023, 2024 and 2026. Outside class I\'m Treasurer of **SESA**, the Software Engineering Student Association, and before that I ran its social events.',
       },
     ],
     followUps: ['wie', 'fun'],
