@@ -13,7 +13,10 @@ export interface InputCoreOptions {
   invertPitch?: boolean;
 }
 
-/** 'chat' passes every key through to the page except Esc, which closes the chat even while typing. */
+/**
+ * 'chat' passes every key through to the page except Esc, which closes the chat even while
+ * typing, and J and N when nothing is being typed into, which lead on to the next stop.
+ */
 export type InputMode = 'flight' | 'dialog' | 'chat' | 'off';
 
 export interface KeyLike {
@@ -156,9 +159,17 @@ export function createInputCore(opts: InputCoreOptions = {}): InputCore {
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
       const code = e.code;
       if (mode === 'chat') {
-        if (code !== 'Escape' || e.repeat || e.composing) return false;
-        emit('back');
-        return true;
+        if (e.repeat || e.composing) return false;
+        if (code === 'Escape') {
+          emit('back');
+          return true;
+        }
+        // Away from the text box J and N are keys again and not letters: onward, as from a briefing.
+        if (!e.editable && (code === 'KeyJ' || code === 'KeyN')) {
+          emit(code === 'KeyJ' ? 'jump' : 'nextStop');
+          return true;
+        }
+        return false;
       }
       if (e.editable) return false;
       down.add(code);

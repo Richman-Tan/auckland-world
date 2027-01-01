@@ -23,7 +23,7 @@ export function createNavView(content: SiteContent, dispatch: (e: AppEvent) => v
     const b = h(
       'button',
       { class: 'aw-stopbtn', type: 'button', 'aria-pressed': 'false', style: `--accent:${ACCENTS[s.beacon.color]}` },
-      h('span', { class: 'aw-kbd', text: String(s.hotkey) }),
+      h('span', { class: 'aw-kbd', 'aria-hidden': 'true', text: String(s.hotkey) }),
       h('span', { class: 'aw-stopbtn__label', text: s.label }),
       h('span', { class: 'aw-stopbtn__place', text: s.place }),
       h('span', { class: 'aw-stopbtn__pitch', text: s.pitch }),
@@ -33,12 +33,12 @@ export function createNavView(content: SiteContent, dispatch: (e: AppEvent) => v
     list.append(h('li', {}, b));
   }
 
-  // Two ways there: through the rings in about three seconds, or the flight across the city.
-  const jump = h('button', { class: 'aw-btn aw-btn--primary', type: 'button', 'aria-disabled': 'true' }, h('span', { text: 'Jump there' }), h('span', { class: 'aw-kbd', text: 'J' }));
+  // Two ways there: through the rings in under three seconds, or the flight across the city.
+  const jump = h('button', { class: 'aw-btn aw-btn--primary', type: 'button', 'aria-disabled': 'true', 'aria-keyshortcuts': 'J' }, h('span', { text: 'Jump there' }), h('span', { class: 'aw-kbd', 'aria-hidden': 'true', text: 'J' }));
   jump.addEventListener('click', () => {
     if (selected) dispatch({ type: 'PORTAL' });
   });
-  const fly = h('button', { class: 'aw-btn', type: 'button', 'aria-disabled': 'true' }, h('span', { text: 'Fly me there' }), h('span', { class: 'aw-kbd', text: '↵' }));
+  const fly = h('button', { class: 'aw-btn', type: 'button', 'aria-disabled': 'true', 'aria-keyshortcuts': 'Enter' }, h('span', { text: 'Fly me there' }), h('span', { class: 'aw-kbd', 'aria-hidden': 'true', text: '↵' }));
   fly.addEventListener('click', () => {
     if (selected) dispatch({ type: 'ENGAGE' });
   });

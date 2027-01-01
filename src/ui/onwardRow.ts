@@ -20,7 +20,10 @@ export function createOnwardRow(cls: string, keys: { go?: string; jump?: string 
   let current: Onward | null = null;
   go.addEventListener('click', () => current?.run());
   jump.addEventListener('click', () => current?.jump());
-  const kbd = (k?: string) => (k ? [h('span', { class: 'aw-kbd', text: k })] : []);
+  // The key is a hint for the eye: kept out of the button's spoken name, and offered as its shortcut.
+  const kbd = (k?: string) => (k ? [h('span', { class: 'aw-kbd', 'aria-hidden': 'true', text: k })] : []);
+  if (keys.go) go.setAttribute('aria-keyshortcuts', keys.go);
+  if (keys.jump) jump.setAttribute('aria-keyshortcuts', keys.jump);
 
   return {
     el,
@@ -32,6 +35,8 @@ export function createOnwardRow(cls: string, keys: { go?: string; jump?: string 
       go.replaceChildren(h('span', { text: a.label }), ...kbd(keys.go));
       jump.replaceChildren(h('span', { text: 'Jump' }), ...kbd(keys.jump));
       jump.setAttribute('aria-label', `Jump to ${a.to}: skip the flight`);
+      // The button only has room for the one word, so a pointer resting on it is told the rest.
+      jump.title = `Jump to ${a.to}: skip the flight`;
     },
   };
 }

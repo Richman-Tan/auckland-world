@@ -165,7 +165,7 @@ describe('input core', () => {
     expect(seen).toEqual(['dialog', 'chat', 'flight']);
   });
 
-  it('chat mode: only Esc emits, even from a text field; everything else reaches the page', () => {
+  it('chat mode: Esc emits even from a text field, J and N only away from one; everything else reaches the page', () => {
     const { core, seen, press } = setup();
     core.setMode('chat');
     expect(press('Tab')).toBe(false);
@@ -173,11 +173,20 @@ describe('input core', () => {
     expect(press('Space')).toBe(false);
     expect(press('Digit1')).toBe(false);
     expect(press('KeyD', { editable: true })).toBe(false);
+    // While typing, j and n are letters.
+    expect(press('KeyJ', { editable: true })).toBe(false);
+    expect(press('KeyN', { editable: true })).toBe(false);
     expect(seen).toEqual([]);
     expect(press('Escape', { editable: true, composing: true })).toBe(false);
     expect(press('Escape', { editable: true })).toBe(true);
     press('Escape', { repeat: true });
     expect(seen).toEqual(['back']);
+    // With the text box left (a button focused, or nothing), they lead on to the next stop.
+    expect(press('KeyJ')).toBe(true);
+    expect(press('KeyN', { interactive: true })).toBe(true);
+    press('KeyJ', { repeat: true });
+    expect(press('KeyJ', { ctrlKey: true })).toBe(false);
+    expect(seen).toEqual(['back', 'jump', 'nextStop']);
     expect(core.controls()).toEqual({ turn: 0, pitch: 0, boost: false });
   });
 

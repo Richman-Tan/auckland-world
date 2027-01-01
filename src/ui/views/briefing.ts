@@ -130,7 +130,9 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
     setAction(a: { label: string; key?: string; run: () => void } | null): void {
       onAction = a?.run ?? null;
       action.hidden = !a;
-      if (a) action.replaceChildren(document.createTextNode(a.label), ...(a.key ? [h('span', { class: 'aw-kbd', text: a.key })] : []));
+      if (a) action.replaceChildren(document.createTextNode(a.label), ...(a.key ? [h('span', { class: 'aw-kbd', 'aria-hidden': 'true', text: a.key })] : []));
+      if (a?.key) action.setAttribute('aria-keyshortcuts', a.key);
+      else action.removeAttribute('aria-keyshortcuts');
     },
     /** Show the "next stop" row (fly there, or jump there), or hide it with null. */
     setNext(a: Onward | null): void {
