@@ -12,7 +12,7 @@
  *  - Keyboard: only src/input listens to keys. UI components handle pointer clicks and dispatch
  *    AppEvents; keys reach the UI as InputActions routed by app.ts.
  */
-import type { Camera, Object3D, PerspectiveCamera, WebGLRenderer } from 'three';
+import type { Camera, Object3D, PerspectiveCamera, WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { SiteContent, StopId } from '../content/types';
 import type { SharedUniforms } from '../render/uniforms';
 import type { MapMeta } from '../shared/mapFormat';
@@ -142,6 +142,12 @@ export interface ChaseCamera {
   update(dt: number, state: FlightState, world: WorldQuery, warp: number): void;
   /** Snap behind the plane (after spawn/teleport). */
   snap(state: FlightState): void;
+  /**
+   * Take the camera somewhere else as it is, still moving: `move` says where a point goes and
+   * `turn` how far round headings go (radians, clockwise from above). The plane has to be taken
+   * the same way (a jump's doorway, flight/portalJump.ts).
+   */
+  carry(move: (p: Vec3) => Vec3, turn: number): void;
   setAspect(aspect: number): void;
   /** How much the view rolls with the bank: 1 is normal, 0 keeps the horizon level (reduced motion). */
   setRollScale(scale: number): void;
@@ -153,9 +159,11 @@ export interface PlaneModel {
   /**
    * Pose the model from the (interpolated) flight state; `time` (seconds, the frame clock) turns the
    * propeller, eases the control surfaces and flashes the lights. Also places the plane's shadow,
-   * and removes it when the model is hidden, so call it after setting `object.visible`.
+   * and removes it when the model is hidden, so call it after setting `object.visible`. `placed`
+   * says the plane was put here and did not fly here (a jump): its control surfaces come level
+   * and stay there, whatever the change of heading.
    */
-  update(state: FlightState, time: number): void;
+  update(state: FlightState, time: number, placed?: boolean): void;
 }
 
 /* ------------------------------------------------------------------ input */
@@ -249,8 +257,18 @@ export interface WorldScene {
   /** Show the Sky Deck interior (and hide the beacons) while visiting it. */
   setInterior(on: boolean): void;
   /** Per-frame animation (water, beacons, lights). */
-  update(dt: number, time: number, camera: Camera): void;
+  /**
+   * Once a frame, before drawing. What is gathered round the viewer (the roads, trees, boats and
+   * cars close by) is gathered round `detail` when one is given, and the camera otherwise.
+   */
+  update(dt: number, time: number, camera: Camera, detail?: Camera): void;
   render(camera: Camera): void;
+  /**
+   * Draw the scene from somewhere else into a texture the size of the picture, leaving `without`
+   * out of it: the view through a jump's ring (flight/portal.ts). Call it before `update`, which
+   * puts back whatever was placed for this view.
+   */
+  renderView(target: WebGLRenderTarget, camera: PerspectiveCamera, without: Object3D): void;
   /** Call on window resize; returns the internal (low-res) size. */
   resize(cssWidth: number, cssHeight: number): { width: number; height: number };
   /**
@@ -358,11 +376,6 @@ export interface UiApi {
   setProgress(p: ProgressView): void;
   /** Cut through black (another stop opened without travelling there: browser Back, reduced motion). */
   flash(): void;
-  /**
-   * The cover over the screen in the middle of a jump, in the colours of the stop it is going to:
-   * `close` and `open` run 0 to 1 (flight/portalJump.ts). Null takes it away.
-   */
-  setVeil(v: { stop: StopId; close: number; open: number; time: number } | null): void;
   /** Right edge (CSS px) of the title screen's text block while it is showing, else null. */
   titleRight(): number | null;
   /** Where "Read it as a page" on the error screen leads, e.g. /page/#projects-wie-academy for a link to that page. */

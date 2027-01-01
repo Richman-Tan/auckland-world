@@ -198,13 +198,14 @@ export function createPlane(lighting?: SharedUniforms): PlaneModel {
   root.rotation.order = 'YXZ';
 
   const surf = material.uniforms.uSurf.value as Vector3;
+  const LEVEL = { aileron: 0, elevator: 0, rudder: 0 };
   let last: (Attitude & { time: number }) | null = null;
   const right = new Vector3();
   const forward = new Vector3();
 
   return {
     object: root,
-    update(s: FlightState, time: number) {
+    update(s: FlightState, time: number, placed = false) {
       root.position.set(s.pos.x, s.pos.y, s.pos.z);
       // yaw, then pitch, then bank (order YXZ). Nose is -z: yaw = -heading, pitch up = +x rotation,
       // right-wing-down bank = clockwise from behind = -z rotation.
@@ -213,7 +214,8 @@ export function createPlane(lighting?: SharedUniforms): PlaneModel {
       // The surfaces follow what the flight model just did, eased so they do not twitch.
       const dt = last ? time - last.time : 0;
       if (last && dt > 0 && dt < 0.5) {
-        const want = surfaceDeflections(last, s, dt);
+        // Put somewhere (a jump's rails, or the other side of its doorway) is not a manoeuvre.
+        const want = placed ? LEVEL : surfaceDeflections(last, s, dt);
         const k = 1 - Math.exp(-dt * 9);
         surf.x += (want.aileron - surf.x) * k;
         surf.y += (want.elevator - surf.y) * k;

@@ -1,7 +1,8 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import type { ChaseCamera, FlightState, WorldQuery } from '../app/contracts';
 
 const DEG = Math.PI / 180;
+const UP = new Vector3(0, 1, 0);
 
 export const CAMERA = {
   near: 0.5,
@@ -25,6 +26,7 @@ export function createChaseCamera(): ChaseCamera {
   const vel = new Vector3();
   const target = new Vector3();
   const look = new Vector3();
+  const turned = new Quaternion();
   let aspect = 16 / 9;
   let fov: number = CAMERA.fov;
   let behind: number = CAMERA.behind;
@@ -100,6 +102,13 @@ export function createChaseCamera(): ChaseCamera {
         s.pos.z - Math.cos(s.heading) * CAMERA.lookAhead,
       );
       camera.rotateZ(-CAMERA.rollPerBank * rollScale * s.bank);
+    },
+    carry(move, turn) {
+      const p = move(camera.position);
+      camera.position.set(p.x, p.y, p.z);
+      // Headings run clockwise seen from above, which about +y is the negative way round.
+      camera.quaternion.premultiply(turned.setFromAxisAngle(UP, -turn));
+      vel.applyQuaternion(turned);
     },
     setRollScale(k) {
       rollScale = Math.min(Math.max(k, 0), 1);

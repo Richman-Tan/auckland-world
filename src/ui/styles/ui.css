@@ -560,8 +560,6 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
 html.aw-deep .aw-title { display: none; }
 
 /* ------------------------------------------------------------------- a jump */
-/* The cover in the middle of a jump: a small canvas of hard pixels stretched over the whole view. */
-.aw-veil { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; z-index: 45; }
 .aw-hud__ap { z-index: 1; }
 
 /* ------------------------------------------------------- reaching a stop */
@@ -589,27 +587,29 @@ html.aw-deep .aw-title { display: none; }
 .aw-arrive__pips i.is-seen { background: var(--pip); border-color: var(--pip); }
 .aw-arrive__pips i.is-here { background: var(--cream); border-color: var(--cream); outline: var(--u) solid var(--pip); outline-offset: var(--u); }
 
+/* The band opens from its middle with the name already on it, so it is never an empty box, and
+   closes the same way: a wipe both times, with nothing left half faded. */
 @keyframes aw-band-in { from { clip-path: inset(0 50%); } to { clip-path: inset(0 0); } }
-@keyframes aw-card-out { from { opacity: 1; clip-path: inset(0 0); } to { opacity: 0; clip-path: inset(0 50%); } }
+@keyframes aw-card-out { from { clip-path: inset(0 0); } to { clip-path: inset(0 50%); } }
 @keyframes aw-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes aw-pop { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: none; } }
 @keyframes aw-here { 50% { outline-color: var(--cream); } }
-.aw-arrive.is-on { animation: aw-card-out 0.36s steps(6) 2.3s both; }
-.aw-arrive.is-on .aw-arrive__band { animation: aw-band-in 0.34s steps(8) both; }
-.aw-arrive.is-on .aw-arrive__icon { animation: aw-pop 0.4s steps(6) 0.14s both; }
-.aw-arrive.is-on .aw-arrive__place { animation: aw-rise 0.3s steps(5) 0.2s both; }
-.aw-arrive.is-on .aw-arrive__name { animation: aw-rise 0.34s steps(6) 0.26s both; }
-.aw-arrive.is-on .aw-arrive__pitch { animation: aw-rise 0.3s steps(5) 0.38s both; }
-.aw-arrive.is-on .aw-arrive__pips { animation: aw-rise 0.3s steps(5) 0.46s both; }
+.aw-arrive.is-on { animation: aw-card-out 0.3s steps(8) 2.3s both; }
+.aw-arrive.is-on .aw-arrive__band { animation: aw-band-in 0.3s steps(10) both; }
+.aw-arrive.is-on .aw-arrive__icon { animation: aw-pop 0.34s steps(6) 0.1s both; }
+.aw-arrive.is-on .aw-arrive__place { animation: aw-rise 0.26s steps(5) 0.16s both; }
+.aw-arrive.is-on .aw-arrive__pitch { animation: aw-rise 0.26s steps(5) 0.22s both; }
+.aw-arrive.is-on .aw-arrive__pips { animation: aw-rise 0.26s steps(5) 0.3s both; }
 .aw-arrive.is-on .aw-arrive__pips i.is-here { animation: aw-here 0.5s steps(2) 0.8s 3; }
 
-/* The panel comes in from its edge a beat after the card, and its contents follow one after another. */
+/* The panel comes in from its edge a beat after the card, its contents arriving as it does (one
+   after another, the heading first), so it is not seen empty. */
 @keyframes aw-panel-in { from { transform: translateX(calc(100% + 28px)); } to { transform: none; } }
 @keyframes aw-sheet-in { from { transform: translateY(calc(100% + 28px)); } to { transform: none; } }
 .aw-briefing.is-arriving, .aw-chat.is-arriving { animation: aw-panel-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) 0.3s both; }
 .aw-briefing.is-arriving .aw-briefing__head > *, .aw-briefing.is-arriving .aw-briefing__body > *, .aw-briefing.is-arriving .aw-briefing__foot,
 .aw-chat.is-arriving .aw-chat__head, .aw-chat.is-arriving .aw-chat__log, .aw-chat.is-arriving .aw-chat__suggest, .aw-chat.is-arriving .aw-chat__form {
-  animation: aw-rise 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(0.52s + var(--i, 0) * 60ms);
+  animation: aw-rise 0.3s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(0.34s + var(--i, 0) * 45ms);
 }
 /* Turning a page: the new one settles in quickly, with no slide. */
 .aw-briefing.is-turning .aw-briefing__head > *, .aw-briefing.is-turning .aw-briefing__body > * {

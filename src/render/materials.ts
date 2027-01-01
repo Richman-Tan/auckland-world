@@ -12,6 +12,7 @@ import {
   Matrix4,
   ShaderMaterial,
   type Texture,
+  Vector2,
   Vector3,
   Vector4,
 } from 'three';
@@ -907,69 +908,117 @@ void main() {
 /* ------------------------------------------------------------------ portal */
 
 /**
- * A jump ring (flight/portal.ts): one square facing along the plane's path, drawn as a rim of
- * chasing blocks, sparks thrown off it, and inside it a surface that winds in to a bright middle.
- * All of it is solid pixels or none (no blending), so the plane sinks into the surface as it
- * crosses it and the low-resolution picture keeps its hard edges.
- *
- *   uColor, uAlt   the stop's colour and the tone set against it
- *   uOpen          0 closed to 1 open: the ring comes and goes through a dither as well as by size
- *   uDisc          1 draws the surface inside the ring; 0 leaves it clear, to be looked through
+ * A ring of the jump (flight/portal.ts): one square facing along the plane's path, drawn as a
+ * ring of the stop's colour that is not quite round, with a halo of dither and flecks flying off
+ * it. Two of them make a doorway (flight/portalJump.ts). Through the near one (uDisc 1) is the
+ * view from the far one: a picture of the scene drawn from the other side (uView), shown small
+ * while the ring is far off and pixel for pixel by the time it fills the screen, which is the
+ * moment the camera is carried across. The far one (uDisc 0) is clear, with the same rim, so the
+ * one takes over from the other without a join. Hard pixels throughout: what thins out does it
+ * by dither, as everything else here does.
  */
 export function createPortalMaterial(shared: SharedUniforms): ShaderMaterial {
   return make(
     shared,
     /* glsl */ `
 out vec2 vP;
+flat out vec2 vCentre;
+flat out float vRpx;
+uniform vec2 uRes;
 void main() {
   vP = position.xy;
-  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  mat4 mv = viewMatrix * modelMatrix;
+  vec4 c = projectionMatrix * mv * vec4(0.0, 0.0, 0.0, 1.0);
+  // The hole's middle and its radius on the screen, in pixels. Right at the ring (or past it)
+  // there is no middle to speak of: the hole is the whole view.
+  float depth = -(mv * vec4(0.0, 0.0, 0.0, 1.0)).z;
+  vCentre = c.w > 0.5 ? (c.xy / c.w * 0.5 + 0.5) * uRes : uRes * 0.5;
+  vRpx = 0.58 * length(modelMatrix[0].xyz) * projectionMatrix[1][1] * uRes.y * 0.5 / max(depth, 0.5);
+  gl_Position = projectionMatrix * mv * vec4(position, 1.0);
 }`,
     /* glsl */ `
 in vec2 vP;
+flat in vec2 vCentre;
+flat in float vRpx;
 uniform vec3 uColor;
 uniform vec3 uAlt;
 uniform float uOpen;
 uniform float uDisc;
+uniform float uSeed;
+uniform vec2 uRes;
+uniform float uWide;
+uniform sampler2D uView;
 const vec3 INK = vec3(0.043, 0.110, 0.125);
 void main() {
-  // The square is one and a half ring radii from middle to edge: q is 1 at the ring's outer edge.
-  float q = length(vP) * 1.5;
-  float turn = atan(vP.y, vP.x) / 6.2831853 + 0.5;
   float d = bayer4(gl_FragCoord.xy);
   if (uOpen < 0.97 && d > uOpen * 1.15) discard;
+  // Drawn by hand: a little squashed, a little tilted, never quite round, and redrawn a few
+  // times a second the way a held line wavers. (The square is one and a half ring radii from
+  // middle to edge: q is 1 at the ring's outer edge.)
+  vec2 p = vP * 1.5;
+  vec2 r = vec2((p.x * 0.9759 + p.y * 0.2182) / 0.95, -p.x * 0.2182 + p.y * 0.9759);
+  float th = atan(r.y, r.x);
+  float beat = floor(uTime * 9.0) * 0.37;
+  float wob = 1.0 + 0.03 * sin(3.0 * th + 0.7 + uSeed + beat) + 0.018 * sin(5.0 * th + 2.1 + uSeed * 2.0 - beat * 1.7) + 0.01 * sin(9.0 * th + 4.0 + uSeed + beat * 2.3);
+  float q = length(r) / wob;
+  float inner = 0.87 + 0.02 * sin(7.0 * th + uSeed * 3.0);
   vec3 c;
+  float a = 1.0;
   if (q > 1.0) {
-    // Sparks: in some of 36 directions, a fleck flying out from the rim and shrinking as it goes.
+    // The halo: hard pixels thinning out from the rim, and flecks in some of 36 directions,
+    // each flying out and shrinking as it goes.
+    float g = 1.0 - (q - 1.0) / 0.5;
+    float turn = th / 6.2831853 + 0.5;
     float lane = floor(turn * 36.0);
     float across = abs(fract(turn * 36.0) - 0.5);
-    float seed = hash21(vec2(lane, 3.0));
+    float seed = hash21(vec2(lane, 3.0 + uSeed));
     float along = fract(seed * 17.0 + uTime * (0.6 + seed));
-    float size = 0.05 * (1.0 - along);
-    if (seed < 0.5 || across > 0.22 || abs(q - (1.04 + along * 0.42)) > size) discard;
-    c = mix(uAlt, uColor, step(0.45, along));
-  } else if (q > 0.84) {
-    // The rim: blocks of the two colours chasing round, with a dark line inside and out.
-    float block = step(0.5, fract(turn * 14.0 - uTime * 0.8));
-    c = mix(uColor, uAlt, block);
-    if (q > 0.965 || q < 0.87) c = INK;
+    bool fleck = seed > 0.5 && across < 0.22 && abs(q - (1.04 + along * 0.42)) < 0.05 * (1.0 - along);
+    if (fleck) c = mix(uAlt, uColor, step(0.45, along));
+    else if (g > 0.0 && g * g * 0.8 > d) c = g > 0.8 ? uAlt : uColor;
+    else discard;
+  } else if (q > inner) {
+    // The rim: a light line inside, the stop's colour, and a dark line outside.
+    float k = (q - inner) / (1.0 - inner);
+    c = k < 0.22 ? uAlt : (k > 0.84 ? mix(uColor, INK, 0.55) : ((k < 0.42 && d > 0.5) ? uAlt : uColor));
   } else {
-    if (uDisc < 0.5) discard;
-    // The surface: three arms winding in to a bright middle, in three flat tones.
-    float arms = fract(q * 2.6 - turn * 3.0 - uTime * 1.7);
-    float lum = (1.0 - q / 0.84) * 0.95 + (arms - 0.5) * 0.55;
-    c = lum > 0.74 + d * 0.22 ? uAlt : (lum > 0.24 + d * 0.3 ? uColor : mix(INK, uColor, 0.3));
+    float qn = q / inner;
+    // Light catching the inside of the rim, on both rings alike.
+    bool lit = qn > 0.9 && (qn - 0.9) / 0.1 > d;
+    if (uDisc < 0.5) {
+      if (!lit) discard;
+      c = uAlt;
+      a = 0.55;
+    } else {
+      // The other place. While the ring is small on the screen (uWide 0) it holds the middle
+      // of the picture, drawn small: the picture is then taken looking at the stop, so that is
+      // the stop and what is round it. As the ring grows (uWide to 1) that eases to the picture
+      // as it is, pixel for pixel, which it must be by the time the camera goes through.
+      float m = max(1.0, mix(0.42 * min(uRes.x, uRes.y) / vRpx, 1.0, uWide));
+      vec2 focus = mix(uRes * 0.5, vCentre, uWide);
+      // It bends a little at the edge, like a lens, until it is a window.
+      float bend = 1.0 + 0.1 * (1.0 - uWide) * max(0.0, qn - 0.7) / 0.3;
+      vec2 at = focus + (gl_FragCoord.xy - vCentre) * m * bend;
+      c = texture(uView, clamp(at / uRes, vec2(0.002), vec2(0.998))).rgb;
+      // Drawn small it would come out smooth, which nothing else here is: back to a few tones, dithered.
+      if (m > 1.02) c = floor(c * 11.0 + d) / 11.0;
+      if (lit) c = mix(c, uAlt, 0.55);
+    }
   }
-  outColor = vec4(c, 1.0);
+  outColor = vec4(c, a);
 }`,
     {
       uColor: { value: col(ACCENTS.kowhai) },
       uAlt: { value: col(ACCENTS.cream) },
       uOpen: { value: 0 },
       uDisc: { value: 1 },
+      uSeed: { value: 0 },
+      uRes: { value: new Vector2(640, 360) },
+      uWide: { value: 0 },
+      uView: { value: null },
     },
     // Drawn with the see-through things, and last of them (flight/portal.ts), so that the icons of
-    // other stops, which ignore depth, do not show on the ring's surface. It is still solid.
+    // other stops, which ignore depth, do not show on the ring's surface.
     { side: DoubleSide, transparent: true },
   );
 }

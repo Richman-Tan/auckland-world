@@ -53,6 +53,7 @@ type Sound = import('../audio/index').Sound;
 type HoldView = ReturnType<FlightModule['createHoldView']>;
 type Portals = import('../flight/index').Portals;
 type JumpPlan = import('../flight/index').JumpPlan;
+type JumpFrame = import('../flight/index').JumpFrame;
 type SkyDeck = import('../world/index').SkyDeck;
 
 interface Loaded {
@@ -133,8 +134,12 @@ export function startApp(): void {
   let orbit: OrbitController | null = null;
   let navSelected: StopId | null = null;
   let proximityCurrent: StopId | null = null;
-  /** The jump in progress: its plan, how far into it the picture is, and whether the plane has been moved yet. */
-  let jump: { target: StopId; plan: JumpPlan; t: number; cut: boolean } | null = null;
+  /**
+   * The jump in progress: its plan, how far into it the picture is, when the camera went through
+   * the ring (null until it has), how far short of the ring the camera was a frame ago, and the
+   * frame last drawn.
+   */
+  let jump: { target: StopId; plan: JumpPlan; t: number; cut: number | null; short: number | null; frame: JumpFrame | null } | null = null;
   /** The time warp the last flown frame ran at: a jump that skips a flight starts at that pace. */
   let lastWarp = 1;
 
@@ -348,16 +353,17 @@ export function startApp(): void {
       const stop = placement(next.target);
       if (stop) {
         const plan = loaded.flight.planJump(loaded.sim.state, loaded.sim.state.speed * lastWarp, stop, loaded.world.query);
-        jump = { target: next.target, plan, t: 0, cut: false };
-        loaded.portals.begin(plan, stop.color);
+        jump = { target: next.target, plan, t: 0, cut: null, short: null, frame: null };
+        loaded.portals.begin(plan, stop);
       }
     } else if (jump && next.kind !== 'portal' && next.kind !== 'paused') {
       jump = null;
       loaded?.portals.end();
-      ui.setVeil(null);
     }
 
-    // Reaching a stop, by any means: its beacon flares.
+    // Reaching a stop, by any means: the pick made on the map has been used up (so that J in flight
+    // afterwards offers the next stop, and does not go back to this one), and its beacon flares.
+    if (next.kind === 'briefing' || next.kind === 'chat') navSelected = null;
     if ((next.kind === 'briefing' || next.kind === 'chat') && holdingAt(prev) !== next.stop && !wasRoom) loaded?.world.flareStop(next.stop);
 
     if (next.kind === 'autopilot' && loaded && (prev.kind !== 'autopilot' || prev.target !== next.target)) {
@@ -522,6 +528,8 @@ export function startApp(): void {
         break;
       case 'chat':
         if (action === 'back') dispatch({ type: 'CLOSE_CHAT' });
+        else if (action === 'nextStop') flyOnward(state.stop);
+        else if (action === 'jump') flyOnward(state.stop, 'PORTAL');
         break;
       case 'room':
         if (state.panel !== null) {
@@ -675,7 +683,7 @@ export function startApp(): void {
     ui.setWorld({ meta: world.meta, stops, minimapUrl });
     const deck = createSkyDeck(world.meta);
     world.add(deck.group);
-    const portals = flight.createPortals(world.lighting);
+    const portals = flight.createPortals(world);
     world.add(portals.object);
     const resize = () => {
       world.resize(innerWidth, innerHeight);
@@ -744,6 +752,8 @@ export function startApp(): void {
     boosting: false,
   };
   const renderPose: FlightState = structuredClone(prevPose);
+  /** Where the plane is drawn in the view through a jump's ring, once it has gone through. */
+  const farPose: FlightState = structuredClone(prevPose);
   let attractAngle = 0;
   /**
    * The flight behind the title screen (shared/attract.ts): the loop the plane flies itself round,
@@ -885,7 +895,7 @@ export function startApp(): void {
 
     l.portals.tick();
     if (state.kind === 'portal' && jump) {
-      warp = runJump(l, jump, dt, time);
+      warp = runJump(l, jump, dt);
     } else if (simulationRunning(state)) {
       if (state.kind === 'autopilot' && input?.hasFlightInput()) dispatch({ type: 'CANCEL_AUTOPILOT' });
       // The autopilot asks for a time warp; flying by hand is real time. The pacer builds up to it and
@@ -990,8 +1000,11 @@ export function startApp(): void {
 
     // Behind the title the plane is in the picture only when it is flying the loop.
     l.plane.object.visible = (state.kind !== 'title' && state.kind !== 'loading') || !!attract;
-    l.plane.update(renderPose, time);
-    l.world.update(dt, time, l.camera.camera);
+    const across = jump?.frame && !jump.frame.far ? jump.frame : null;
+    if (jump && across) lookThrough(l, jump, across, time);
+    l.plane.update(renderPose, time, !!jump);
+    // Once the plane is through the ring, what is close by is gathered where it is going.
+    l.world.update(dt, time, l.camera.camera, across?.through ? l.portals.view : undefined);
     l.world.render(l.camera.camera);
     firstFrameDrawn(l, time);
 
@@ -1004,40 +1017,55 @@ export function startApp(): void {
     ui.updateTelemetry(telemetry(l, renderPose, warp));
   }
 
+  /** Stand a pose of the jump's rails in for a flight state, to draw the plane and lead the camera. */
+  function railPose(out: FlightState, pose: JumpFrame['pose']): void {
+    out.pos.x = pose.pos.x;
+    out.pos.y = pose.pos.y;
+    out.pos.z = pose.pos.z;
+    out.heading = pose.heading;
+    out.pitch = pose.pitch;
+    out.bank = pose.bank;
+    out.speed = pose.speed;
+    out.vy = 0;
+    out.boost = 1;
+    // The flame, and the wider view that goes with it, for as long as the plane is going flat out.
+    out.boosting = pose.speed > 90;
+  }
+
   /**
    * One frame of a jump (flight/portalJump.ts): the plane is drawn along its rails, the rings open
-   * and close, and the cover is painted over the moment the plane is moved. At the end the flight
-   * model is handed the plane on the stop's holding circle, and the stop opens. Returns how hard
-   * the camera is working to keep up, as a time warp, for the speed read-out.
+   * and close, and when the camera reaches the near ring it and the plane are carried to the same
+   * place at the far one, where the picture is already what the ring was showing. At the end the
+   * flight model is handed the plane on the stop's holding circle, and the stop opens. Returns how
+   * hard the camera is working to keep up, as a time warp, for the speed read-out.
    */
-  function runJump(l: Loaded, j: NonNullable<typeof jump>, dt: number, time: number): number {
+  function runJump(l: Loaded, j: NonNullable<typeof jump>, dt: number): number {
     j.t += dt;
-    const f = l.flight.jumpAt(j.plan, j.t);
-    renderPose.pos.x = f.pose.pos.x;
-    renderPose.pos.y = f.pose.pos.y;
-    renderPose.pos.z = f.pose.pos.z;
-    renderPose.heading = f.pose.heading;
-    renderPose.pitch = f.pose.pitch;
-    renderPose.bank = f.pose.bank;
-    renderPose.speed = f.pose.speed;
-    renderPose.vy = 0;
-    renderPose.boost = 1;
-    // The flame, and the wider view that goes with it, for as long as the plane is going flat out.
-    renderPose.boosting = f.pose.speed > 90;
+    const cam = l.camera.camera;
+    let f = l.flight.jumpAt(j.plan, j.t, j.cut);
+    railPose(renderPose, f.pose);
     const stiff = Math.min(10, Math.max(1, f.pose.speed / 55));
-    if (f.far && !j.cut) {
-      // The plane has just been moved across the city, under the cover: the camera goes with it.
-      j.cut = true;
-      l.camera.snap(renderPose);
-      l.hold.reset(l.camera.camera);
-    } else {
-      l.hold.restore(l.camera.camera);
-      l.camera.update(dt, renderPose, l.world.query, stiff);
+    l.hold.restore(cam);
+    l.camera.update(dt, renderPose, l.world.query, stiff);
+    if (j.cut === null) {
+      // The camera goes through when another frame like the last would take it to the ring: by
+      // then the ring is all it can see. Not before the plane has gone, and not long after.
+      const short = -l.flight.pastRing(j.plan, cam.position);
+      const step = j.short === null ? 0 : Math.max(0, j.short - short);
+      j.short = short;
+      if (f.through && (short < step * 1.2 + 0.8 || j.t >= j.plan.tCutBy)) {
+        j.cut = j.t;
+        f = l.flight.jumpAt(j.plan, j.t, j.cut);
+        railPose(renderPose, f.pose);
+        const plan = j.plan;
+        l.camera.carry((p) => l.flight.carry(plan, p), l.flight.carryTurn(plan));
+        l.hold.reset(cam);
+      }
     }
     // Going in, let go of the landmark's wide shot quickly; coming out, start pulling back to the new one.
-    l.hold.apply(f.far ? dt : dt * 2.5, l.camera.camera, f.settle ? placement(j.target) : null, l.world.query, null);
+    l.hold.apply(f.far ? dt : dt * 2.5, cam, f.settle ? placement(j.target) : null, l.world.query, null);
     l.portals.update(f);
-    ui.setVeil(f.close > 0 && f.open < 1 ? { stop: j.target, close: f.close, open: f.open, time } : null);
+    j.frame = f;
     if (f.done) {
       const at = j.plan.join;
       l.sim.reset({ pos: { x: at.x, y: at.y, z: at.z }, heading: at.heading, speed: l.flight.JUMP.holdSpeed });
@@ -1046,6 +1074,23 @@ export function startApp(): void {
       dispatch({ type: 'ARRIVED' });
     }
     return stiff;
+  }
+
+  /**
+   * The view through the near ring, for this frame: the scene as it is from the far side, with
+   * the plane in it once the plane has gone through (and out of it until then: on that side it
+   * would be a speck somewhere across the city).
+   */
+  function lookThrough(l: Loaded, j: NonNullable<typeof jump>, f: JumpFrame, time: number): void {
+    if (f.through) {
+      railPose(farPose, l.flight.jumpAt(j.plan, j.t, j.t).pose);
+      l.plane.update(farPose, time, true);
+    } else {
+      l.plane.object.visible = false;
+      l.plane.update(renderPose, time, true);
+    }
+    l.portals.look(l.camera.camera, f, time);
+    l.plane.object.visible = true;
   }
 
   function targetInfo(l: Loaded, pose: FlightState): TargetInfo | null {

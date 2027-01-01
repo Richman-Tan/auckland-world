@@ -1,49 +1,61 @@
 /**
- * The jump: fast travel to a stop. A ring opens ahead of the plane and the plane gathers speed
- * into it; the screen is covered for a moment; the cover clears on a second ring beside the stop,
- * with the stop seen through it; and the plane goes through that and sheds its speed along a
- * straight run that ends on the stop's holding circle, already pointing round it. About three
- * seconds, wherever the stop is.
+ * The jump: fast travel to a stop. A ring opens ahead of the plane, and through it is the stop it
+ * leads to: the view from a second ring standing beside that stop. The plane gathers speed into
+ * the near ring and comes out of the far one, shedding its speed along a straight run that ends
+ * on the stop's holding circle, already pointing round it. About two and a half seconds, wherever
+ * the stop is.
+ *
+ * The two rings are one doorway. Whatever is some way in front of the near ring, and facing some
+ * way, is carried to the same place in front of the far ring facing the same way (`carry`); that
+ * is where the view through the near ring is drawn from, and it is where the plane and the camera
+ * are put when they go through. So nothing has to hide the crossing: what was seen through the
+ * ring is what is there.
  *
  * Everything here is arithmetic on a plan made once at the start: where the plane is drawn at any
- * moment of the jump, how far open each ring is, and how much of the screen is covered. Nothing is
- * simulated, so nothing can go wrong half way: the plane is on rails from the first frame to the
- * last, and the flight model is handed it back at the end, at the speed and heading it would have
- * had if it had flown there. Pure: no three.js and no DOM, so a whole jump runs in a test.
+ * moment of the jump and how far open each ring is. Nothing is simulated, so nothing can go wrong
+ * half way: the plane is on rails from the first frame to the last, and the flight model is handed
+ * it back at the end, at the speed and heading it would have had if it had flown there. Pure: no
+ * three.js and no DOM, so a whole jump runs in a test.
  */
 import type { FlightState, StopPlacement, Vec3, WorldQuery } from '../app/contracts';
 import { FLIGHT } from './flightModel';
 import { clamp, colliderTop } from './guidance';
 
 export const JUMP = {
-  /** Seconds from the ring opening to the plane reaching it. */
-  approachS: 1.0,
-  /** Seconds from the plane entering the near ring to the cover starting to clear. The screen is covered for all of it. */
-  tunnelS: 0.62,
-  /** Seconds after entering that the plane is moved across the city. The cover is complete before then. */
-  cutS: 0.24,
-  /** Seconds from the cover starting to clear to the plane going through the far ring: long enough to see it coming. */
-  revealS: 0.3,
-  /** Seconds from the far ring to joining the holding circle. */
-  emergeS: 1.1,
-  /** The rings' radius, metres: the plane's wingspan fits through with room to spare. */
-  ringRadius: 15,
+  /** Seconds from the ring opening to the plane reaching it: long enough to see where it leads. */
+  approachS: 1.2,
+  /** Seconds from the ring to joining the holding circle. */
+  emergeS: 1.3,
   /**
-   * The near ring is larger the further off it opens (a jump out of a time-warped cruise opens it
-   * most of a kilometre ahead), so it is always seen from the start: this share of the distance
-   * to it, up to a limit.
+   * The camera follows the plane through the ring and is carried across as it gets there. If it
+   * has not got there this long after the plane, it is carried across anyway.
    */
-  ringShare: 0.09,
-  ringRadiusMax: 48,
+  cutByS: 0.4,
+  /** For this long before the plane reaches the ring the view through it is redrawn every frame; before that, a few times a second. */
+  liveS: 0.4,
+  /**
+   * While the ring is small, what is seen through it is the stop. Over this stretch before the
+   * plane reaches it (seconds before, from and to) that turns into exactly what the camera will
+   * see on the far side, whatever size the ring is by then: the plane is about to be drawn there.
+   */
+  trueFromS: 0.34,
+  trueByS: 0.05,
+  /** The rings' radius, metres: the plane's wingspan fits through with room to spare, and so does the camera behind it. */
+  ringRadius: 20,
+  /**
+   * The rings are larger the further off the near one opens (a jump out of a time-warped cruise
+   * opens it most of a kilometre ahead), so it is always seen from the start: this share of the
+   * distance to it, up to a limit.
+   */
+  ringShare: 0.12,
+  ringRadiusMax: 56,
+  /** The rings stand this far above the plane's path, so the camera, which rides above the plane, goes through the middle too. */
+  ringLift: 3,
   /** Seconds a ring takes to open, and to close again. */
   openS: 0.34,
   closeS: 0.36,
-  /** Seconds after the plane has gone through the far ring that it starts to close. */
-  lingerS: 0.5,
-  /** The cover starts this long before the plane reaches the ring, takes this long to close, and this long to clear. */
-  coverLeadS: 0.03,
-  coverCloseS: 0.2,
-  coverOpenS: 0.38,
+  /** Seconds after the plane has gone through that the far ring starts to close behind it. */
+  lingerS: 0.8,
   /** The plane enters the ring at this speed (m/s) at least, and always faster than it was going. */
   entrySpeed: 170,
   entryGain: 1.25,
@@ -51,14 +63,16 @@ export const JUMP = {
   paceMax: 620,
   /** Length of the run out of the far ring, in orbit radii. From its start the landmark is a third of the way across the view. */
   runOrbits: 1.55,
+  /** ...and never so short that a plane coming through fast would have to stop dead: this share of the ground it would cover at the mean of its speeds. */
+  runShare: 0.84,
   /** Speed (m/s) at the end of the run, which is the speed the holding circle is flown at. */
   holdSpeed: 50,
   /** Metres kept over the ground and rooftops under the rails. */
   clearance: 40,
   /** The steepest the rails climb to get that clearance, as rise over run. */
   maxClimb: 0.4,
-  /** Seconds after the far ring that the camera starts to pull back to the landmark. */
-  settleS: 0.3,
+  /** Seconds after the ring that the camera starts to pull back to the landmark. */
+  settleS: 0.45,
 } as const;
 
 /** A point on the rails and the way the plane faces there (grid heading, radians). */
@@ -74,38 +88,36 @@ export interface JumpPlan {
   v1: number;
   /** Ground covered on the approach, metres. */
   approachM: number;
-  /** The near ring: ahead of the plane, facing back along its heading, and its radius in metres. */
+  /** Where the plane goes through the near ring: ahead of it, on its heading. */
   entry: RingPlace;
-  entryRadius: number;
-  /** The far ring: at the start of the run to the holding circle. */
+  /** Where it comes out of the far ring: at the start of the run to the holding circle. */
   exit: RingPlace;
+  /** Both rings' radius, metres. */
+  radius: number;
   /** Where the run ends: on the stop's holding circle, heading round it. The flight model takes over here. */
   join: RingPlace;
-  /** Length of the run out, metres, and the speed at its start. */
+  /** Length of the run out, metres. */
   runM: number;
-  v2: number;
-  /**
-   * The moments of the jump, seconds from its start: into the near ring, moved across the city,
-   * the cover starts to clear, through the far ring, and onto the holding circle.
-   */
+  /** The moments of the jump, seconds from its start: the plane reaches the ring, the camera must be across, and the plane is on the holding circle. */
   tEnter: number;
-  tCut: number;
-  tExit: number;
-  tRing: number;
+  tCutBy: number;
   tEnd: number;
 }
 
 export interface JumpFrame {
   /** Where to draw the plane. Not a simulation state: speed here is how fast the rails are moving it. */
   pose: { pos: Vec3; heading: number; pitch: number; bank: number; speed: number };
-  /** True once the plane has been moved across the city (the first frame it is true, cut the camera). */
+  /** True once the plane has passed the ring. Until the camera is carried across it is still drawn on the near side, beyond the ring. */
+  through: boolean;
+  /** True once the plane and the camera have been carried across (see `cut` on jumpAt). */
   far: boolean;
+  /** True while the view through the near ring should be redrawn every frame. */
+  live: boolean;
+  /** How far the view through the near ring must by now be the true one: 0 it may still be looking at the stop, 1 it is what the camera will see. */
+  truth: number;
   /** How far open each ring is: 0 closed, 1 open, a little over 1 as it springs open. */
   entryOpen: number;
   exitOpen: number;
-  /** The cover over the screen: `close` runs 0 to 1 as it closes in from the middle, `open` 0 to 1 as it clears from the middle. */
-  close: number;
-  open: number;
   /** True once the camera should start pulling back from the plane to the landmark. */
   settle: boolean;
   /** True when the jump is over and the flight model should be handed the plane at plan.join. */
@@ -169,20 +181,21 @@ export function planJump(from: FlightState, pace: number, stop: StopPlacement, w
   const v0 = clamp(Number.isFinite(pace) ? pace : from.speed, FLIGHT.vMin, JUMP.paceMax);
   const v1 = Math.max(JUMP.entrySpeed, v0 * JUMP.entryGain);
   const approachM = ((v0 + v1) / 2) * JUMP.approachS;
+  const radius = clamp(approachM * JUMP.ringShare, JUMP.ringRadius, JUMP.ringRadiusMax);
   const hx = Math.sin(from.heading);
   const hz = -Math.cos(from.heading);
   const ex = from.pos.x + hx * approachM;
   const ez = from.pos.z + hz * approachM;
   // Carry on up or down a little the way the plane was already going, but never into a hillside.
-  const carry = from.pos.y + Math.tan(clamp(from.pitch, -0.35, 0.35)) * approachM * 0.5;
-  const entryRadius = clamp(approachM * JUMP.ringShare, JUMP.ringRadius, JUMP.ringRadiusMax);
-  const floor = topUnder(world, from.pos.x, from.pos.z, ex, ez) + Math.max(JUMP.clearance, entryRadius + 8);
-  const ey = Math.min(Math.max(carry, floor), from.pos.y + approachM * JUMP.maxClimb, FLIGHT.ceilingHard);
+  const carried = from.pos.y + Math.tan(clamp(from.pitch, -0.35, 0.35)) * approachM * 0.5;
+  const floor = topUnder(world, from.pos.x, from.pos.z, ex, ez) + Math.max(JUMP.clearance, radius + 8);
+  const ey = Math.min(Math.max(carried, floor), from.pos.y + approachM * JUMP.maxClimb, FLIGHT.ceilingHard);
 
   const r = stop.orbitRadius;
-  const runM = JUMP.runOrbits * r;
-  const v2 = (2 * runM) / JUMP.emergeS - JUMP.holdSpeed;
-  const leadM = v2 * JUMP.revealS;
+  const runM = Math.max(JUMP.runOrbits * r, JUMP.runShare * ((v1 + JUMP.holdSpeed) / 2) * JUMP.emergeS);
+  // The view through the near ring is drawn from as far behind the far one as the plane is from
+  // the near one, so that stretch wants to be clear too (as much of it as matters).
+  const behindM = Math.min(approachM, 320);
   let best: { exit: RingPlace; join: RingPlace; top: number } | null = null;
   for (const bearing of JOIN_BEARINGS) {
     const jx = stop.x + Math.sin(bearing) * r;
@@ -193,8 +206,7 @@ export function planJump(from: FlightState, pace: number, stop: StopPlacement, w
     const uz = -Math.cos(heading);
     const sx = jx - ux * runM;
     const sz = jz - uz * runM;
-    // Clear all the way from where the plane is first seen, short of the ring, to the circle.
-    const top = topUnder(world, sx - ux * leadM, sz - uz * leadM, jx, jz);
+    const top = topUnder(world, sx - ux * behindM, sz - uz * behindM, jx, jz);
     if (!best || top < best.top) {
       best = { exit: { x: sx, y: 0, z: sz, heading }, join: { x: jx, y: stop.orbitY, z: jz, heading }, top };
     }
@@ -205,39 +217,80 @@ export function planJump(from: FlightState, pace: number, stop: StopPlacement, w
   exit.y = Math.max(stop.orbitY, top + JUMP.clearance);
 
   const tEnter = JUMP.approachS;
-  const tCut = tEnter + JUMP.cutS;
-  const tExit = tEnter + JUMP.tunnelS;
-  const tRing = tExit + JUMP.revealS;
   return {
     from: { pos: { ...from.pos }, heading: from.heading, pitch: from.pitch, bank: from.bank },
     v0,
     v1,
     approachM,
     entry: { x: ex, y: ey, z: ez, heading: from.heading },
-    entryRadius,
     exit,
+    radius,
     join,
     runM,
-    v2,
     tEnter,
-    tCut,
-    tExit,
-    tRing,
-    tEnd: tRing + JUMP.emergeS,
+    tCutBy: tEnter + JUMP.cutByS,
+    tEnd: tEnter + JUMP.emergeS,
   };
 }
 
-/** The jump at `t` seconds in. Past the end it holds its last frame. */
-export function jumpAt(plan: JumpPlan, t: number): JumpFrame {
-  const far = t >= plan.tCut;
+/**
+ * How far past the ring the plane is `tau` seconds after reaching it, and how fast it is going:
+ * out at the speed it went in, a surge as it is flung clear, then braking to the holding speed at
+ * the circle. One curve for both sides of the doorway, so that it does not matter at what moment
+ * the camera follows the plane through.
+ */
+export function beyond(plan: JumpPlan, tau: number): { s: number; v: number } {
+  const T = JUMP.emergeS;
+  const u = clamp(tau / T, 0, 1);
+  // The cubic with s(0) = 0, s'(0) = v1, s(T) = runM, s'(T) = holdSpeed.
+  const c = plan.v1 * T;
+  const a = (JUMP.holdSpeed + plan.v1) * T - 2 * plan.runM;
+  const b = 3 * plan.runM - (2 * plan.v1 + JUMP.holdSpeed) * T;
+  return { s: ((a * u + b) * u + c) * u, v: ((3 * a * u + 2 * b) * u + c) / T };
+}
+
+/** How far past the near ring a point is, metres along the way through it; negative before it. */
+export function pastRing(plan: JumpPlan, p: Vec3): number {
+  return (p.x - plan.entry.x) * Math.sin(plan.entry.heading) - (p.z - plan.entry.z) * Math.cos(plan.entry.heading);
+}
+
+/** Grid headings turn this much going through the doorway. */
+export function carryTurn(plan: JumpPlan): number {
+  return plan.exit.heading - plan.entry.heading;
+}
+
+/** Carry a point through the doorway: where it is in front of (or beyond) the near ring, it is at the far one. */
+export function carry(plan: JumpPlan, p: Vec3): Vec3 {
+  const dx = p.x - plan.entry.x;
+  const dz = p.z - plan.entry.z;
+  const hn = plan.entry.heading;
+  const hf = plan.exit.heading;
+  // Ahead of the ring and to its right, which are the same distances at the other one.
+  const ahead = dx * Math.sin(hn) - dz * Math.cos(hn);
+  const right = dx * Math.cos(hn) + dz * Math.sin(hn);
+  return {
+    x: plan.exit.x + Math.sin(hf) * ahead + Math.cos(hf) * right,
+    y: plan.exit.y + (p.y - plan.entry.y),
+    z: plan.exit.z - Math.cos(hf) * ahead + Math.sin(hf) * right,
+  };
+}
+
+/**
+ * The jump at `t` seconds in. `cut` is the moment the camera went through the ring and the plane
+ * was carried across with it (null until then): the app chooses it, by watching the camera, and it
+ * makes no difference to where anything is, only to which side it is drawn on. Past the end it
+ * holds its last frame.
+ */
+export function jumpAt(plan: JumpPlan, t: number, cut: number | null = null): JumpFrame {
+  const through = t >= plan.tEnter;
+  const far = cut !== null && t >= cut && through;
   let pose: JumpFrame['pose'];
 
-  if (!far) {
-    // The approach: straight ahead, gathering speed evenly, then on through the ring at that speed.
-    const ta = Math.min(Math.max(t, 0), plan.tEnter);
+  if (!through) {
+    // The approach: straight ahead, gathering speed evenly.
+    const ta = Math.max(t, 0);
     const accel = (plan.v1 - plan.v0) / JUMP.approachS;
-    const past = Math.max(0, t - plan.tEnter);
-    const s = plan.v0 * ta + (accel * ta * ta) / 2 + plan.v1 * past;
+    const s = plan.v0 * ta + (accel * ta * ta) / 2;
     const u = Math.min(1, s / plan.approachM);
     // Height eases from the slope the plane was on to level at the ring.
     const m0 = clamp(Math.tan(clamp(plan.from.pitch, -0.5, 0.5)) * plan.approachM, -0.5 * plan.approachM, 0.5 * plan.approachM);
@@ -249,43 +302,46 @@ export function jumpAt(plan: JumpPlan, t: number): JumpFrame {
         z: plan.from.pos.z - Math.cos(plan.from.heading) * s,
       },
       heading: plan.from.heading,
-      pitch: u < 1 ? Math.atan2(h.dy, plan.approachM) : 0,
+      pitch: Math.atan2(h.dy, plan.approachM),
       // The wings come level as the ring opens.
-      bank: plan.from.bank * Math.exp(-Math.max(t, 0) / 0.16),
+      bank: plan.from.bank * Math.exp(-ta / 0.16),
       speed: plan.v0 + accel * ta,
     };
   } else {
-    // The run out: up to the far ring at full speed (the cover clears on the way), through it, then
-    // braking evenly all the way to the holding circle.
-    const tau = Math.min(t - plan.tRing, JUMP.emergeS);
-    const brake = (plan.v2 - JUMP.holdSpeed) / JUMP.emergeS;
-    const s = tau < 0 ? plan.v2 * tau : plan.v2 * tau - (brake * tau * tau) / 2;
+    // Past the ring: the run out to the holding circle, drawn beyond whichever ring the camera is
+    // still behind.
+    const { s, v } = beyond(plan, t - plan.tEnter);
+    const ring = far ? plan.exit : plan.entry;
     const u = clamp(s / plan.runM, 0, 1);
     const drop = plan.exit.y - plan.join.y;
     const e = u * u * u * (u * (u * 6 - 15) + 10);
     const de = 30 * u * u * (u - 1) * (u - 1);
     pose = {
       pos: {
-        x: plan.exit.x + Math.sin(plan.exit.heading) * s,
-        y: plan.exit.y - drop * e,
-        z: plan.exit.z - Math.cos(plan.exit.heading) * s,
+        x: ring.x + Math.sin(ring.heading) * s,
+        y: ring.y - drop * e,
+        z: ring.z - Math.cos(ring.heading) * s,
       },
-      heading: plan.exit.heading,
+      heading: ring.heading,
       pitch: Math.atan2(-drop * de, plan.runM),
       bank: 0,
-      speed: tau < 0 ? plan.v2 : plan.v2 - brake * tau,
+      speed: v,
     };
   }
 
-  const closing = plan.tRing + JUMP.lingerS;
+  const closing = plan.tEnter + JUMP.lingerS;
+  const open = backOut(t / JUMP.openS);
   return {
     pose,
+    through,
     far,
-    entryOpen: far ? 0 : backOut(t / JUMP.openS),
-    exitOpen: far ? 1 - smooth((t - closing) / JUMP.closeS) : 0,
-    close: clamp((t - (plan.tEnter - JUMP.coverLeadS)) / JUMP.coverCloseS, 0, 1),
-    open: clamp((t - plan.tExit) / JUMP.coverOpenS, 0, 1),
-    settle: far && t - plan.tRing >= JUMP.settleS,
+    live: !far && t >= plan.tEnter - JUMP.liveS,
+    truth: smooth((t - (plan.tEnter - JUMP.trueFromS)) / (JUMP.trueFromS - JUMP.trueByS)),
+    // Both open together (the far one is there to be looked through from the start); the near one
+    // is left behind at the crossing, and the far one closes after the plane.
+    entryOpen: far ? 0 : open,
+    exitOpen: open * (1 - smooth((t - closing) / JUMP.closeS)),
+    settle: far && t - plan.tEnter >= JUMP.settleS,
     done: t >= plan.tEnd,
   };
 }

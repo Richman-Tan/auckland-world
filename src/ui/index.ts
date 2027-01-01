@@ -8,7 +8,6 @@ import { TOUR_ORDER, onward } from '../app/progress';
 import { createScriptedBackend } from '../chat';
 import { createRemoteBackend } from '../chat/remote';
 import type { StopId } from '../content/types';
-import { ringAlt } from '../shared/palette';
 import { createBootScene } from './boot/scene';
 import { h, readPixelScale, setHidden } from './dom';
 import { createHud } from './hud/hud';
@@ -25,7 +24,6 @@ import { createPauseView, createErrorView } from './views/modals';
 import { createNavView } from './views/nav';
 import { createRoomView, type RoomSpotInfo } from './views/room';
 import { createTitleView } from './views/title';
-import { createVeil } from './views/veil';
 
 export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi => {
   root.classList.add('aw-ui');
@@ -44,7 +42,6 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
   const chat = createChatView(content, dispatch, remoteChat ? createRemoteBackend(scripted) : scripted);
   const room = createRoomView(dispatch);
   const arrival = createArrivalView(content, TOUR_ORDER);
-  const veil = createVeil();
   const pause = createPauseView(dispatch, settings);
   const error = createErrorView();
   const attrib = h('a', { class: 'aw-attrib', href: '/page/#credits', text: '© OpenStreetMap · LINZ', 'aria-label': 'Map credits: OpenStreetMap and LINZ' });
@@ -55,7 +52,7 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
   // stop has its view (app.ts dispatches in this same task), so the title no longer needs hiding.
   root.classList.add('aw-live');
   document.documentElement.classList.remove('aw-deep');
-  root.replaceChildren(boot.el, title.el, loading.el, hud.el, warp.el, room.el, arrival.el, nav.el, briefing.el, chat.el, pause.el, error.el, attrib, notice, veil.el, room.fade);
+  root.replaceChildren(boot.el, title.el, loading.el, hud.el, warp.el, room.el, arrival.el, nav.el, briefing.el, chat.el, pause.el, error.el, attrib, notice, room.fade);
 
   const roomOf = (id: StopId) =>
     content.stops.find((s) => s.id === id)?.experiences.find((x) => x.kind === 'room' && x.status === 'live') as
@@ -148,7 +145,6 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     }
     // A flight on autopilot can be skipped at any point.
     hud.setSkip(view.kind === 'autopilot' ? (stopLabel(view.target) ?? '') : null);
-    if (view.kind !== 'portal') veil.set(null);
 
     if (view.kind === 'nav') nav.show(true, view.selected);
     else nav.show(false, null);
@@ -259,10 +255,6 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     },
     flash() {
       room.flash();
-    },
-    setVeil(v) {
-      const stop = v ? content.stops.find((s) => s.id === v.stop) : null;
-      veil.set(v && stop ? { close: v.close, open: v.open, time: v.time, color: stop.beacon.color, alt: ringAlt(stop.beacon.color) } : null);
     },
     titleRight() {
       // The title's text is centred and spans the screen, so every beacon icon is behind it.

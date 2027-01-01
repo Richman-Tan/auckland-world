@@ -26,6 +26,7 @@ import {
   UnsignedByteType,
   Vector3,
   Vector4,
+  WebGLRenderTarget,
 } from 'three';
 import type { StopPlacement, WorldDetail, WorldScene, WorldStats } from '../app/contracts';
 import type { StopId } from '../content/types';
@@ -103,6 +104,9 @@ export class WorldSceneImpl implements WorldScene {
   private chunkMeshes: Mesh[] = [];
   private rangitoto: Mesh;
   private rangitotoBase = new Vector3();
+  /** A picture of no size to speak of: drawing into it is how the shaders for renderView are asked for ahead of time. */
+  private probe = new WebGLRenderTarget(1, 1);
+  private prepCamera = new PerspectiveCamera(60, 16 / 9, 0.5, 3500);
   private sky: Mesh;
   private water: Mesh;
   private fogFar: number;
@@ -163,6 +167,7 @@ export class WorldSceneImpl implements WorldScene {
       this.disposables.push(o);
       return o;
     };
+    track(this.probe);
     const ground = track(parts.ground);
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     ground.anisotropy = maxAniso;
@@ -305,7 +310,34 @@ export class WorldSceneImpl implements WorldScene {
     const cam = new PerspectiveCamera(60, 16 / 9, 0.5, 3500);
     cam.position.set(0, 300, 0);
     cam.updateMatrixWorld();
-    await this.renderer.compileAsync(this.scene, cam);
+    await this.ready(this.scene, cam);
+    this.touch();
+  }
+
+  /**
+   * Draw the scene once into the probe. A program is only finished by the browser the first time
+   * it is used, so this is what moves that moment from the first jump to the loading.
+   */
+  private touch(): void {
+    if (this.disposed || this.px.contextLost) return;
+    this.prepCamera.position.set(0, 1200, 0);
+    this.prepCamera.lookAt(0, 0, -1);
+    this.renderer.setRenderTarget(this.probe);
+    this.renderer.render(this.scene, this.prepCamera);
+    this.renderer.setRenderTarget(null);
+  }
+
+  /**
+   * Compile what it takes to draw `object`, without holding up a frame: for the screen, and for a
+   * picture drawn off it (renderView), which three.js counts as a different program of the same
+   * shader. Without the second, the first jump would stop for a tenth of a second to make them.
+   */
+  private async ready(object: Object3D, cam: Camera, within: Scene | null = null): Promise<void> {
+    const onScreen = this.renderer.compileAsync(object, cam, within);
+    this.renderer.setRenderTarget(this.probe);
+    const offScreen = this.renderer.compileAsync(object, cam, within);
+    this.renderer.setRenderTarget(null);
+    await Promise.all([onScreen, offScreen]);
   }
 
   /**
@@ -331,6 +363,7 @@ export class WorldSceneImpl implements WorldScene {
       d.boats ? this.installBoats(d.boats) : undefined,
       d.traffic ? this.installTraffic(d.traffic) : undefined,
     ]);
+    this.touch();
   }
 
   /** The piers: one mesh, lit like the landmarks. */
@@ -367,7 +400,7 @@ export class WorldSceneImpl implements WorldScene {
     mesh.setColorAt(0, paints[0]);
     mesh.instanceColor?.setUsage(DynamicDrawUsage);
     this.disposables.push(geometry, material, mesh);
-    await this.renderer.compileAsync(mesh, new PerspectiveCamera(60, 16 / 9, 0.5, 3500), this.scene);
+    await this.ready(mesh, new PerspectiveCamera(60, 16 / 9, 0.5, 3500), this.scene);
     if (this.disposed) return;
     this.scene.add(mesh);
     // A car turns to its heading and then tips to the slope of its road.
@@ -393,7 +426,7 @@ export class WorldSceneImpl implements WorldScene {
     });
     this.disposables.push(material);
     const cam = new PerspectiveCamera(60, 16 / 9, 0.5, 3500);
-    await Promise.all(kinds.map((k) => this.renderer.compileAsync(k.mesh, cam, this.scene)));
+    await Promise.all(kinds.map((k) => this.ready(k.mesh, cam, this.scene)));
     if (this.disposed) return;
     for (const k of kinds) this.scene.add(k.mesh);
     this.boats = { field, set: createNearSet(field.tiles), kinds, at: null };
@@ -423,7 +456,7 @@ export class WorldSceneImpl implements WorldScene {
       return { mesh, geometry, material, buffer, array };
     });
     const cam = new PerspectiveCamera(60, 16 / 9, 0.5, 3500);
-    await Promise.all(species.map((s) => this.renderer.compileAsync(s.mesh, cam, this.scene)));
+    await Promise.all(species.map((s) => this.ready(s.mesh, cam, this.scene)));
     if (this.disposed) {
       for (const s of species) {
         s.geometry.dispose();
@@ -454,7 +487,7 @@ export class WorldSceneImpl implements WorldScene {
     const material = createTerrainMaterial(this.shared, this.groundImage, { texture, minX: b.minX, minZ: b.minZ, cell: land.cell }, this.shoreLod);
     // Compiled on a stand-in first, so the swap costs the frame it happens on nothing.
     const cam = new PerspectiveCamera(60, 16 / 9, 0.5, 3500);
-    await this.renderer.compileAsync(new Mesh(this.terrain.geometry, material), cam, this.scene);
+    await this.ready(new Mesh(this.terrain.geometry, material), cam, this.scene);
     if (this.disposed) {
       texture.dispose();
       material.dispose();
@@ -484,7 +517,7 @@ export class WorldSceneImpl implements WorldScene {
     mesh.frustumCulled = false;
     // Compile before it is shown, so its first frame costs nothing extra.
     const cam = new PerspectiveCamera(60, 16 / 9, 0.5, 3500);
-    await this.renderer.compileAsync(mesh, cam, this.scene);
+    await this.ready(mesh, cam, this.scene);
     if (this.disposed) {
       geometry.dispose();
       material.dispose();
@@ -497,6 +530,12 @@ export class WorldSceneImpl implements WorldScene {
 
   add(object: Object3D): void {
     this.scene.add(object);
+    // What is added may turn up in the view through a jump's ring too (the plane does).
+    if (!this.px.contextLost) {
+      this.ready(object, this.prepCamera, this.scene)
+        .then(() => this.touch())
+        .catch(() => undefined);
+    }
   }
 
   setStops(stops: StopPlacement[]): void {
@@ -517,27 +556,14 @@ export class WorldSceneImpl implements WorldScene {
     this.beacons.group.visible = !on;
   }
 
-  update(dt: number, time: number, camera: Camera): void {
+  update(dt: number, time: number, camera: Camera, detail: Camera = camera): void {
     this.shared.uTime.value = time;
     this.beacons.update(dt);
     this.ambient.update(time);
     camera.getWorldPosition(this.tmp);
+    this.placeFor(this.tmp);
+    detail.getWorldPosition(this.tmp);
     const cp = this.tmp;
-    // Skip chunks entirely inside fully-fogged distance.
-    for (const m of this.chunkMeshes) {
-      const s = m.geometry.boundingSphere;
-      if (!s) continue;
-      const d = Math.hypot(s.center.x - cp.x, s.center.y - cp.y, s.center.z - cp.z);
-      m.visible = d - s.radius < this.fogFar;
-      // Far chunks draw their pitched roofs flat (two ranges of one index buffer), with some slack so a chunk does not flick between the two.
-      const roofs = m.userData.roofs as { near: [number, number]; far: [number, number]; isFar: boolean };
-      const far = roofs.isFar ? d - s.radius > ROOF_LOD.near : d - s.radius > ROOF_LOD.far;
-      if (far !== roofs.isFar) {
-        roofs.isFar = far;
-        const [start, count] = far ? roofs.far : roofs.near;
-        m.geometry.setDrawRange(start, count);
-      }
-    }
     // Roads: fade in once loaded, and keep only the tiles around the camera in the index buffer.
     if (this.ribbons) {
       const r = this.ribbons;
@@ -650,7 +676,30 @@ export class WorldSceneImpl implements WorldScene {
     }
     // Wall and roof detail reaches as far as the detail level allows.
     this.buildingMaterial.uniforms.uNearB.value = NEAR_RADIUS.buildings * this.near;
-    // The bridge's lamp posts and flags: only when the plane is near the bridge.
+  }
+
+  /**
+   * What depends on where the viewer is and costs next to nothing to change: which chunks are
+   * drawn and how, the bridge's fine detail, and the island on the horizon. Done for every view
+   * drawn, unlike what update gathers.
+   */
+  private placeFor(cp: Vector3): void {
+    // Skip chunks entirely inside fully-fogged distance.
+    for (const m of this.chunkMeshes) {
+      const s = m.geometry.boundingSphere;
+      if (!s) continue;
+      const d = Math.hypot(s.center.x - cp.x, s.center.y - cp.y, s.center.z - cp.z);
+      m.visible = d - s.radius < this.fogFar;
+      // Far chunks draw their pitched roofs flat (two ranges of one index buffer), with some slack so a chunk does not flick between the two.
+      const roofs = m.userData.roofs as { near: [number, number]; far: [number, number]; isFar: boolean };
+      const far = roofs.isFar ? d - s.radius > ROOF_LOD.near : d - s.radius > ROOF_LOD.far;
+      if (far !== roofs.isFar) {
+        roofs.isFar = far;
+        const [start, count] = far ? roofs.far : roofs.near;
+        m.geometry.setDrawRange(start, count);
+      }
+    }
+    // The bridge's lamp posts and flags: only from near the bridge.
     {
       const l = this.bridgeLine;
       const dx = l.bx - l.ax;
@@ -664,6 +713,23 @@ export class WorldSceneImpl implements WorldScene {
     const k = Math.min(1, BACKDROP_DISTANCE / Math.max(dist, 1));
     this.rangitoto.scale.setScalar(k);
     this.rangitoto.position.set(cp.x + (base.x - cp.x) * k, cp.y + (base.y - cp.y) * k, cp.z + (base.z - cp.z) * k);
+  }
+
+  renderView(target: WebGLRenderTarget, camera: PerspectiveCamera, without: Object3D): void {
+    if (this.px.contextLost) return;
+    if (target.width !== this.px.width || target.height !== this.px.height) target.setSize(this.px.width, this.px.height);
+    camera.updateMatrixWorld();
+    camera.getWorldPosition(this.tmp);
+    this.placeFor(this.tmp);
+    const sky = (this.sky.material as ShaderMaterial).uniforms;
+    sky.uInvProj.value.copy(camera.projectionMatrixInverse);
+    sky.uCamWorld.value.copy(camera.matrixWorld);
+    const shown = without.visible;
+    without.visible = false;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.scene, camera);
+    this.renderer.setRenderTarget(null);
+    without.visible = shown;
   }
 
   render(camera: Camera): void {
