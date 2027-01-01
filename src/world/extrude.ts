@@ -17,6 +17,7 @@
 import earcut from 'earcut';
 import type { Bounds, BuildingsData } from '../shared/mapFormat';
 import { type RoofPlan, type RoofShell, SHELL, buildingSeed, pitchedStyle, plantRoom, roofPlan, roofShell } from '../shared/roofs';
+import { HEIGHT_BITS, HEIGHT_MASK, LAYER_MAX, wallLayers } from './wallLayers';
 
 /** Numbers per vertex in `style`. */
 export const STYLE_SIZE = 4;
@@ -240,7 +241,7 @@ function countChunk(b: BuildingsData, ids: number[]): { verts: number; tris: num
   return { verts, tris };
 }
 
-export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quality: QualityTier = 'high'): ChunkGeometry {
+export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quality: QualityTier = 'high', layers?: Uint8Array): ChunkGeometry {
   const cap = countChunk(b, ids);
   // Roofs first, so the buffers have room for the folded ones, whose size is not known from the footprint.
   const roofs = ids.map((bi) => roofOf(b, bi, quality));
@@ -270,12 +271,14 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
     const first = b.ringVertexStart[r0];
     const seed = seedOf(b, bi);
     const word = styleWord(st, seed);
+    // Its layer rides in the three bits above the height (wallLayers.ts).
+    const layerBits = ((layers?.[bi] ?? 0) & LAYER_MAX) << HEIGHT_BITS;
     const put = (x: number, y: number, z: number, w0: number, heightDm: number, eaveDm: number): number => {
       positions[nv * 3] = x;
       positions[nv * 3 + 1] = y;
       positions[nv * 3 + 2] = z;
       style[nv * STYLE_SIZE] = w0;
-      style[nv * STYLE_SIZE + 1] = heightDm;
+      style[nv * STYLE_SIZE + 1] = Math.min(HEIGHT_MASK, heightDm) | layerBits;
       style[nv * STYLE_SIZE + 2] = dm(baseY + STYLE_BASE_OFFSET / 10);
       style[nv * STYLE_SIZE + 3] = eaveDm;
       return nv++;
@@ -482,7 +485,11 @@ export function extrudeChunk(b: BuildingsData, ids: number[], key: string, quali
 /** Extrude every building into 1 km chunks (at most (width/size) * (height/size) = 64 for the shipped world). */
 export function extrudeBuildings(b: BuildingsData, opts: ExtrudeOptions): ChunkGeometry[] {
   const groups = groupIntoChunks(b, opts.bounds, opts.chunkSize ?? CHUNK_SIZE, opts.quality ?? 'high', opts.exclude);
+  // Which of two buildings that share a wall is drawn in front (only among those that are drawn).
+  const drawn = new Uint8Array(b.count).fill(1);
+  for (const ids of groups.values()) for (const i of ids) drawn[i] = 0;
+  const layers = wallLayers(b, drawn);
   const out: ChunkGeometry[] = [];
-  for (const [key, ids] of groups) out.push(extrudeChunk(b, ids, key, opts.quality ?? 'high'));
+  for (const [key, ids] of groups) out.push(extrudeChunk(b, ids, key, opts.quality ?? 'high', layers));
   return out;
 }

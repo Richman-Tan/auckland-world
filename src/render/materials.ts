@@ -18,6 +18,7 @@ import {
 } from 'three';
 import { LAND_CLASSES, LAND_COLOUR } from '../shared/land';
 import { ACCENTS, GROUND, type PaletteKey, SKY, WATER, hexToRgb } from '../shared/palette';
+import { HEIGHT_BITS, HEIGHT_MASK, LAYER_STEP } from '../world/wallLayers';
 import { LAND_LIB, LAND_UNIFORMS } from './groundChunks';
 import { COMMON_UNIFORMS, FRAG_OUT, PIXEL_LIB, VERT_WORLD } from './shaderChunks';
 import type { SharedUniforms } from './uniforms';
@@ -385,6 +386,18 @@ void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
   vStyle = aStyle;
+  // Where the map has two buildings sharing a wall (a tower and the podium it stands on), the two
+  // faces are at one depth and were drawn in turns, pixel by pixel and frame by frame: a flicker
+  // at the foot of a tower, once no two buildings looked alike. The few buildings that share one
+  // carry a layer (world/wallLayers.ts), and each layer is drawn nearer the eye along the line of
+  // sight, which moves nothing on the screen: by more than the walls can differ by, and by more
+  // than the depth buffer's grain, which grows as the square of the distance.
+  float layer = float(int(aStyle.y + 0.5) >> ${HEIGHT_BITS});
+  if (layer > 0.0) {
+    vec3 toEye = cameraPosition - wp.xyz;
+    float d = length(toEye);
+    wp.xyz += toEye / d * layer * (${LAYER_STEP.toFixed(2)} + 6e-7 * d * d);
+  }
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`,
     /* glsl */ `
@@ -522,7 +535,7 @@ void main() {
   int word = int(vStyle.x + 0.5);
   int st = word & 255;
   float seed = float(word >> 8);
-  float height = vStyle.y * 0.1;
+  float height = float(int(vStyle.y + 0.5) & ${HEIGHT_MASK}) * 0.1;
   float up = vWorld.y - (vStyle.z * 0.1 - ${(1000 / 10).toFixed(1)});
   float eave = vStyle.w * 0.1;
   int wallI = st & 15;
@@ -534,7 +547,6 @@ void main() {
   // No two buildings quite the same tone.
   alb *= 0.9 + 0.2 * fract(seed * 0.381);
   vec3 c = alb * shade;
-  float dith = bayer4(gl_FragCoord.xy);
   float near = uNearB > 1.0 ? 1.0 - smoothstep(0.75 * uNearB, uNearB, dist) : 0.0;
   // About one window in seven is lit in the afternoon; by night half of them are.
   float litAbove = mix(0.86, 0.5, uNight);
@@ -573,11 +585,19 @@ void main() {
     bool tall = height > 12.0;
     if (tall && wallI != 15) {
       c = tower(alb, shade, n, along, up, height, wallI, seed, pxA, pxY);
-      if (wallI <= 5 && up < 4.0) {
-        // The lobby: glass from the pavement up, between piers.
+      if (wallI <= 5 && up < 4.0 + pxY) {
+        // The lobby: glass from the pavement up, between piers, lit at night in most buildings. A
+        // pixel takes its share of pier and glass, as with the windows above, so the piers do not
+        // come and go as the camera moves.
         float bayX = fract(along / 2.8);
-        float glazed = step(0.5, up) * step(up, 3.5) * step(0.12, bayX) * step(bayX, 0.88);
-        c = mix(c, pane(alb * shade, alb, shade, glazed, uNight * 0.9), keep(pxA, 2.8));
+        float hx = max(0.5 * pxA / 2.8, 0.0005);
+        float hy = max(0.5 * pxY, 0.0005);
+        float softL = smoothstep(0.08, 0.18, hx);
+        float across = mix(step(0.12, bayX) * step(bayX, 0.88), cover(bayX, hx, 0.12, 0.88), softL);
+        float glazed = across * (clamp(up + hy, 0.5, 3.5) - clamp(up - hy, 0.5, 3.5)) / (2.0 * hy);
+        float zone = clamp((4.0 - (up - hy)) / (2.0 * hy), 0.0, 1.0);
+        float on = uNight * (fract(seed * 0.157) < 0.7 ? 0.9 : 0.25);
+        c = mix(c, pane(alb * shade, alb, shade, glazed, on), zone);
       }
     } else if (near > 0.0) {
       vec3 w = c;
@@ -662,11 +682,10 @@ void main() {
       float room = step(0.35, up) * step(up, eave - 0.25);
       c = mix(c, LAMP * 0.92, lit * shape * room * uNight * (1.0 - near));
     }
-    // Darker towards the ground, in steps; and at night the street's light climbing the wall.
-    float foot = floor(smoothstep(0.0, min(9.0, 0.5 * height), up) * 3.0 + dith) / 3.0;
-    c *= mix(0.8, 1.0, clamp(foot, 0.0, 1.0));
-    float glow = floor((1.0 - smoothstep(0.0, min(7.0, 0.6 * height), up)) * 4.0 + dith) / 4.0;
-    c += STREET * 0.18 * uNight * clamp(glow, 0.0, 1.0);
+    // Darker towards the ground, and at night the street's light climbing the wall. Both are plain
+    // gradients: broken into dithered steps they crawled up and down the wall as the camera moved.
+    c *= mix(0.8, 1.0, smoothstep(0.0, min(9.0, 0.5 * height), up));
+    c += STREET * 0.18 * uNight * (1.0 - smoothstep(0.0, min(7.0, 0.6 * height), up));
   } else if (roof && height > 55.0) {
     // A red lamp or two on the roofs of the tallest, winking.
     float size = max(9.0, 3.0 * pxR);
