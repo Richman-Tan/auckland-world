@@ -3,6 +3,11 @@
  * when the event does not apply). Side effects live in app.ts, which reacts to state changes.
  * Stops with a live chat open { kind: 'chat' } where others open a briefing. Stops with a room can
  * be landed on ({ kind: 'room' }), where screens open that stop's briefing pages as a panel.
+ *
+ * There are two ways to a stop from inside the world: the autopilot flies there, and a jump
+ * ({ kind: 'portal' }) goes through a ring in the sky and out of another beside the stop, in about
+ * three seconds wherever it is. A jump can be asked for wherever a flight can, and in the middle
+ * of one, to skip the rest of it.
  */
 import type { StopId } from '../content/types';
 
@@ -24,6 +29,8 @@ export type AppState =
   /** Destinations overlay. The simulation is paused while it is open. */
   | { kind: 'nav'; selected: StopId | null }
   | { kind: 'autopilot'; target: StopId; phase: AutopilotPhase }
+  /** Jumping to a stop through the rings. Short and scripted: nothing steers, and it cannot be called off. */
+  | { kind: 'portal'; target: StopId }
   /** Reading a stop's briefing; the plane holds an orbit around the beacon. */
   | { kind: 'briefing'; stop: StopId; page: number; pageCount: number }
   /** Talking to the avatar at a chat stop; the plane holds an orbit like a briefing. */
@@ -34,7 +41,7 @@ export type AppState =
   /** webgl: no 3D support. load: the map failed to load. context: the browser dropped the 3D view and never gave it back. */
   | { kind: 'error'; reason: 'webgl' | 'load' | 'context'; message?: string };
 
-export type ActiveState = Extract<AppState, { kind: 'flying' | 'nav' | 'autopilot' | 'briefing' | 'chat' | 'room' }>;
+export type ActiveState = Extract<AppState, { kind: 'flying' | 'nav' | 'autopilot' | 'portal' | 'briefing' | 'chat' | 'room' }>;
 
 export type AppEvent =
   | { type: 'FLY' }
@@ -61,6 +68,11 @@ export type AppEvent =
   | { type: 'ARRIVED' }
   /** Any manual flight input during autopilot. */
   | { type: 'CANCEL_AUTOPILOT' }
+  /**
+   * Jump to a stop through the rings: the given one, or else the map's selection or the stop the
+   * autopilot is flying to.
+   */
+  | { type: 'PORTAL'; stop?: StopId }
   | { type: 'OPEN_BRIEFING'; stop: StopId }
   | { type: 'PAGE'; delta: number }
   | { type: 'PAGE_SET'; page: number }
@@ -111,7 +123,12 @@ function openAt(stop: StopId, page: number | undefined, wantRoom: boolean | unde
 }
 
 function isActive(s: AppState): s is ActiveState {
-  return s.kind === 'flying' || s.kind === 'nav' || s.kind === 'autopilot' || s.kind === 'briefing' || s.kind === 'chat' || s.kind === 'room';
+  return s.kind === 'flying' || s.kind === 'nav' || s.kind === 'autopilot' || s.kind === 'portal' || s.kind === 'briefing' || s.kind === 'chat' || s.kind === 'room';
+}
+
+/** A jump to `to`, unless that is where the visitor already is. */
+function portalTo(state: AppState, to: StopId | null | undefined, here: StopId | null): AppState {
+  return to && to !== here ? { kind: 'portal', target: to } : state;
 }
 
 export function transition(state: AppState, event: AppEvent, ctx: FsmContext): AppState {
@@ -165,6 +182,8 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return ctx.hasRoom(event.stop) ? room(event.stop, ctx) : state;
         case 'ENGAGE':
           return event.stop ? { kind: 'autopilot', target: event.stop, phase: 'climb' } : state;
+        case 'PORTAL':
+          return portalTo(state, event.stop, null);
         case 'BACK':
           return { kind: 'paused', reason: 'menu', resumeTo: state };
         default:
@@ -181,6 +200,8 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
         }
         case 'GO_TO_STOP':
           return { kind: 'autopilot', target: event.stop, phase: 'climb' };
+        case 'PORTAL':
+          return portalTo(state, event.stop ?? state.selected, null);
         case 'CLOSE_NAV':
         case 'OPEN_NAV': // M toggles
         case 'BACK':
@@ -204,9 +225,15 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return event.stop && event.stop !== state.target
             ? { kind: 'autopilot', target: event.stop, phase: 'climb' }
             : state;
+        case 'PORTAL':
+          // Skip the rest of the flight.
+          return portalTo(state, event.stop ?? state.target, null);
         default:
           return state;
       }
+
+    case 'portal':
+      return event.type === 'ARRIVED' ? arrive(state.target, ctx) : state;
 
     case 'briefing':
       switch (event.type) {
@@ -233,6 +260,8 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
             : state;
         case 'GO_TO_STOP':
           return event.stop === state.stop ? state : { kind: 'autopilot', target: event.stop, phase: 'climb' };
+        case 'PORTAL':
+          return portalTo(state, event.stop, state.stop);
         default:
           return state;
       }
@@ -251,6 +280,8 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return event.stop && event.stop !== state.stop
             ? { kind: 'autopilot', target: event.stop, phase: 'climb' }
             : state;
+        case 'PORTAL':
+          return portalTo(state, event.stop, state.stop);
         default:
           return state;
       }
@@ -287,6 +318,8 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return event.stop && event.stop !== state.stop
             ? { kind: 'autopilot', target: event.stop, phase: 'climb' }
             : state;
+        case 'PORTAL':
+          return portalTo(state, event.stop, state.stop);
         default:
           return state;
       }
@@ -298,7 +331,7 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
   }
 }
 
-/** Is the flight simulation stepping in this state? */
+/** Is the flight simulation stepping in this state? (Not in a jump: that is scripted, not flown.) */
 export function simulationRunning(s: AppState): boolean {
   return s.kind === 'flying' || s.kind === 'autopilot' || s.kind === 'briefing' || s.kind === 'chat';
 }

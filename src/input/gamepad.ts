@@ -12,6 +12,7 @@
  *   Select       show the keys
  *   D-pad ← →    page through a briefing, move through the map list
  *   LB           next stop (in a briefing)
+ *   LT           jump: through the rings to the stop picked, or skip a flight
  */
 import type { InputAction } from '../app/contracts';
 
@@ -34,7 +35,7 @@ export interface PadRead {
 const DEADZONE = 0.18;
 const TRIGGER = 0.35;
 
-const BUTTON = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, rt: 7, select: 8, start: 9, left: 14, right: 15 } as const;
+const BUTTON = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, start: 9, left: 14, right: 15 } as const;
 
 export function readPad(pad: PadSnapshot, prev: readonly boolean[], mode: 'flight' | 'dialog' | 'chat' | 'off'): PadRead {
   const pressed = pad.buttons.map((b) => b.pressed || b.value > 0.5);
@@ -59,5 +60,6 @@ export function readPad(pad: PadSnapshot, prev: readonly boolean[], mode: 'fligh
   if (went(BUTTON.left)) actions.push('prev');
   if (went(BUTTON.right)) actions.push('next');
   if (went(BUTTON.lb)) actions.push('nextStop');
+  if (went(BUTTON.lt)) actions.push('jump');
   return { stick, boost, actions, pressed };
 }

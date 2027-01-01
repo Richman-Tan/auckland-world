@@ -16,6 +16,14 @@ export const ACCENTS = {
 export type PaletteKey = keyof typeof ACCENTS;
 
 /**
+ * The tone set against a stop's colour wherever the two alternate (the rings and the tunnel of a
+ * jump): cream, or teal for the stop whose own colour is cream.
+ */
+export function ringAlt(color: PaletteKey): PaletteKey {
+  return color === 'cream' ? 'harbour' : 'cream';
+}
+
+/**
  * Wall palette (style byte low nibble). Index meaning is part of the contract:
  * the pipeline chooses by building type/height, the shader looks the colour up.
  */

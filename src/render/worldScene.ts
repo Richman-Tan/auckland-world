@@ -507,6 +507,10 @@ export class WorldSceneImpl implements WorldScene {
     this.beacons.setActive(id);
   }
 
+  flareStop(id: StopId): void {
+    this.beacons.flare(id);
+  }
+
   /** Inside the Sky Deck: show the room, hide the beacons (their columns run through the tower). */
   setInterior(on: boolean): void {
     this.skyDeck.visible = on;

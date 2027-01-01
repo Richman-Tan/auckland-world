@@ -51,6 +51,8 @@ const STOP_IDS: StopId[] = content.stops.map((s) => s.id);
 type FlightModule = typeof import('../flight/index');
 type Sound = import('../audio/index').Sound;
 type HoldView = ReturnType<FlightModule['createHoldView']>;
+type Portals = import('../flight/index').Portals;
+type JumpPlan = import('../flight/index').JumpPlan;
 type SkyDeck = import('../world/index').SkyDeck;
 
 interface Loaded {
@@ -65,6 +67,8 @@ interface Loaded {
   hold: HoldView;
   /** The walkable room in the Sky Tower (screens load on the first visit). */
   deck: SkyDeck;
+  /** The two rings of a jump. */
+  portals: Portals;
 }
 
 function hasWebGL2(): boolean {
@@ -129,6 +133,10 @@ export function startApp(): void {
   let orbit: OrbitController | null = null;
   let navSelected: StopId | null = null;
   let proximityCurrent: StopId | null = null;
+  /** The jump in progress: its plan, how far into it the picture is, and whether the plane has been moved yet. */
+  let jump: { target: StopId; plan: JumpPlan; t: number; cut: boolean } | null = null;
+  /** The time warp the last flown frame ran at: a jump that skips a flight starts at that pace. */
+  let lastWarp = 1;
 
   const placement = (id: StopId) => loaded?.stops.find((s) => s.id === id) ?? null;
 
@@ -228,8 +236,8 @@ export function startApp(): void {
   /* ----------------------------------------------------------- state effects */
 
   function holdingPosition(stop: StopPlacement) {
-    // On the orbit circle south of the beacon, flying clockwise (heading east).
-    return { pos: { x: stop.x, y: stop.orbitY, z: stop.z + stop.orbitRadius }, heading: Math.PI / 2 };
+    // On the orbit circle south of the beacon, flying clockwise, which there is due west.
+    return { pos: { x: stop.x, y: stop.orbitY, z: stop.z + stop.orbitRadius }, heading: -Math.PI / 2 };
   }
 
   /** Chase camera straight to the plane, dropping any blend from the holding view. */
@@ -261,7 +269,8 @@ export function startApp(): void {
     if (next.kind === 'loading' && loaded) queueMicrotask(() => dispatch({ type: 'LOADED' }));
 
     if (sound) {
-      if (prev.kind === 'autopilot' && (next.kind === 'briefing' || next.kind === 'chat')) sound.cue('arrive');
+      if ((prev.kind === 'autopilot' || prev.kind === 'portal') && (next.kind === 'briefing' || next.kind === 'chat')) sound.cue('arrive');
+      else if (next.kind === 'portal' && prev.kind !== 'paused') sound.cue('jump');
       else if (next.kind === 'room' && prev.kind !== 'room' && prev.kind !== 'paused') sound.cue('land');
       else if (next.kind === 'nav' && prev.kind === 'nav' && next.selected !== prev.selected) sound.cue('select');
       else if (next.kind === 'briefing' && prev.kind === 'briefing' && next.stop === prev.stop && next.page !== prev.page) sound.cue('page');
@@ -324,13 +333,32 @@ export function startApp(): void {
       }
     }
 
-    // Reduced motion: no time-warped dash across the city. Cut to the stop instead.
-    if (next.kind === 'autopilot' && reducedMotion()) {
+    // Reduced motion: no time-warped dash across the city, and no dive through the rings. Cut to the stop instead.
+    if ((next.kind === 'autopilot' || next.kind === 'portal') && reducedMotion()) {
       const target = next.target;
       queueMicrotask(() => {
-        if (state.kind === 'autopilot' && state.target === target) dispatch({ type: 'JUMP', stop: target });
+        if ((state.kind === 'autopilot' || state.kind === 'portal') && state.target === target) dispatch({ type: 'JUMP', stop: target });
       });
     }
+
+    // A jump: plan it from where the plane is now (leaving a room has already put it back on that
+    // stop's holding circle) and stand the rings. Coming back from the pause menu carries on with
+    // the one that was under way.
+    if (next.kind === 'portal' && loaded && !reducedMotion() && !(jump && prev.kind === 'paused')) {
+      const stop = placement(next.target);
+      if (stop) {
+        const plan = loaded.flight.planJump(loaded.sim.state, loaded.sim.state.speed * lastWarp, stop, loaded.world.query);
+        jump = { target: next.target, plan, t: 0, cut: false };
+        loaded.portals.begin(plan, stop.color);
+      }
+    } else if (jump && next.kind !== 'portal' && next.kind !== 'paused') {
+      jump = null;
+      loaded?.portals.end();
+      ui.setVeil(null);
+    }
+
+    // Reaching a stop, by any means: its beacon flares.
+    if ((next.kind === 'briefing' || next.kind === 'chat') && holdingAt(prev) !== next.stop && !wasRoom) loaded?.world.flareStop(next.stop);
 
     if (next.kind === 'autopilot' && loaded && (prev.kind !== 'autopilot' || prev.target !== next.target)) {
       const target = placement(next.target);
@@ -351,10 +379,10 @@ export function startApp(): void {
     setInputMode(next);
 
     const active =
-      next.kind === 'nav' ? next.selected : next.kind === 'autopilot' ? next.target : (holdingAt(next) ?? proximityCurrent);
+      next.kind === 'nav' ? next.selected : next.kind === 'autopilot' || next.kind === 'portal' ? next.target : (holdingAt(next) ?? proximityCurrent);
     loaded?.world.setActiveStop(active);
 
-    if ((prev.kind === 'briefing' || prev.kind === 'chat' || prev.kind === 'nav' || prev.kind === 'paused' || prev.kind === 'room') && (next.kind === 'flying' || next.kind === 'autopilot')) {
+    if ((prev.kind === 'briefing' || prev.kind === 'chat' || prev.kind === 'nav' || prev.kind === 'paused' || prev.kind === 'room') && (next.kind === 'flying' || next.kind === 'autopilot' || next.kind === 'portal')) {
       ui.focusScene();
     }
     // Walking again (just landed, or a screen's panel closed): keys go back to the scene.
@@ -417,11 +445,14 @@ export function startApp(): void {
     return content.stops.find((s) => s.hotkey === Number(m[1]))?.id ?? null;
   }
 
-  /** N in a briefing: on to the next stop not yet seen (the same place the panel's button leads). */
-  function flyOnward(from: StopId) {
+  /** N in a briefing: on to the next stop not yet seen (the same place the panel's button leads). J jumps there. */
+  function flyOnward(from: StopId, how: 'GO_TO_STOP' | 'PORTAL' = 'GO_TO_STOP') {
     const to = onward(progress, from);
-    if (to) dispatch({ type: 'GO_TO_STOP', stop: to.stop });
+    if (to) dispatch({ type: how, stop: to.stop });
   }
+
+  /** The stop a jump from the open map goes to when none is picked: the next one not yet seen. */
+  const suggestedStop = (): StopId => progress.next(null) ?? TOUR_ORDER[TOUR_ORDER.length - 1];
 
   function onAction(action: InputAction) {
     // The pause menu (and with it the settings) from anywhere, not only by backing out of flight:
@@ -449,12 +480,23 @@ export function startApp(): void {
           dispatch({ type: 'OPEN_NAV' });
           dispatch({ type: 'NAV_SELECT', stop: hot });
         } else if (action === 'engage' && navSelected) dispatch({ type: 'ENGAGE', stop: navSelected });
-        else if (action === 'help') ui.toast('WASD or arrows to fly · Shift boost · Tab map · Space read or talk · Esc menu');
+        else if (action === 'jump') {
+          // Straight to the stop picked on the map earlier; with none picked, the map opens on the
+          // next stop not yet seen, and a second press goes.
+          if (navSelected) dispatch({ type: 'PORTAL', stop: navSelected });
+          else {
+            dispatch({ type: 'OPEN_NAV' });
+            dispatch({ type: 'NAV_SELECT', stop: suggestedStop() });
+          }
+        } else if (action === 'help') ui.toast('WASD or arrows to fly · Shift boost · Tab map · J jump · Space read or talk · Esc menu');
         break;
       case 'nav':
         if (hot) dispatch({ type: 'NAV_SELECT', stop: hot });
         else if (action === 'engage') dispatch({ type: 'ENGAGE' });
-        else if (action === 'nav' || action === 'back') dispatch({ type: 'CLOSE_NAV' });
+        else if (action === 'jump') {
+          if (navSelected) dispatch({ type: 'PORTAL' });
+          else dispatch({ type: 'NAV_SELECT', stop: suggestedStop() });
+        } else if (action === 'nav' || action === 'back') dispatch({ type: 'CLOSE_NAV' });
         else if (action === 'next' || action === 'prev') {
           const i = navSelected ? STOP_IDS.indexOf(navSelected) : -1;
           const n = STOP_IDS.length;
@@ -465,6 +507,7 @@ export function startApp(): void {
       case 'autopilot':
         if (action === 'nav') dispatch({ type: 'OPEN_NAV' });
         else if (action === 'back') dispatch({ type: 'CANCEL_AUTOPILOT' });
+        else if (action === 'jump') dispatch({ type: 'PORTAL' });
         else if (hot) dispatch({ type: 'ENGAGE', stop: hot });
         break;
       case 'briefing':
@@ -474,6 +517,7 @@ export function startApp(): void {
         else if (action === 'back' || action === 'briefing') dispatch({ type: 'CLOSE_BRIEFING' });
         else if (action === 'nav') dispatch({ type: 'OPEN_NAV' });
         else if (action === 'nextStop') flyOnward(state.stop);
+        else if (action === 'jump') flyOnward(state.stop, 'PORTAL');
         else if (hot) dispatch({ type: 'GO_TO_STOP', stop: hot });
         break;
       case 'chat':
@@ -485,6 +529,7 @@ export function startApp(): void {
           else if (action === 'prev') dispatch({ type: 'PAGE', delta: -1 });
           else if (action === 'back' || action === 'briefing' || action === 'interact') dispatch({ type: 'CLOSE_BRIEFING' });
           else if (action === 'nextStop') flyOnward(state.stop);
+          else if (action === 'jump') flyOnward(state.stop, 'PORTAL');
         } else if (action === 'interact' || action === 'briefing') useRoomSpot();
         else if (action === 'back') dispatch({ type: 'LEAVE_ROOM' });
         else if (action === 'nav') dispatch({ type: 'OPEN_NAV' });
@@ -630,6 +675,8 @@ export function startApp(): void {
     ui.setWorld({ meta: world.meta, stops, minimapUrl });
     const deck = createSkyDeck(world.meta);
     world.add(deck.group);
+    const portals = flight.createPortals(world.lighting);
+    world.add(portals.object);
     const resize = () => {
       world.resize(innerWidth, innerHeight);
       camera.setAspect(innerWidth / innerHeight);
@@ -654,7 +701,7 @@ export function startApp(): void {
         redraw();
       }
     });
-    return { world, flight, sim, camera, plane, proximity: flight.createProximity(stops), stops, hold: flight.createHoldView(), deck };
+    return { world, flight, sim, camera, plane, proximity: flight.createProximity(stops), stops, hold: flight.createHoldView(), deck, portals };
   }
 
   load().then(
@@ -836,7 +883,10 @@ export function startApp(): void {
       return;
     }
 
-    if (simulationRunning(state)) {
+    l.portals.tick();
+    if (state.kind === 'portal' && jump) {
+      warp = runJump(l, jump, dt, time);
+    } else if (simulationRunning(state)) {
       if (state.kind === 'autopilot' && input?.hasFlightInput()) dispatch({ type: 'CANCEL_AUTOPILOT' });
       // The autopilot asks for a time warp; flying by hand is real time. The pacer builds up to it and
       // eases off it (so taking the controls back sheds the speed over a moment, not in one frame),
@@ -869,6 +919,7 @@ export function startApp(): void {
         },
       );
       warp = paced.warp;
+      lastWarp = paced.warp;
 
       const prox = l.proximity.update(l.sim.state.pos);
       if (prox.current !== proximityCurrent) {
@@ -932,7 +983,8 @@ export function startApp(): void {
       cam.position.set(cx, 290 + (1 - settle) * 170, cz);
       cam.lookAt(st.x, st.groundY + 140, st.z);
       copyPose(renderPose, l.sim.state);
-    } else {
+    } else if (!jump) {
+      // (A jump under the pause menu holds its frame: the plane is on its rails, not where the simulation left it.)
       copyPose(renderPose, l.sim.state);
     }
 
@@ -952,9 +1004,53 @@ export function startApp(): void {
     ui.updateTelemetry(telemetry(l, renderPose, warp));
   }
 
+  /**
+   * One frame of a jump (flight/portalJump.ts): the plane is drawn along its rails, the rings open
+   * and close, and the cover is painted over the moment the plane is moved. At the end the flight
+   * model is handed the plane on the stop's holding circle, and the stop opens. Returns how hard
+   * the camera is working to keep up, as a time warp, for the speed read-out.
+   */
+  function runJump(l: Loaded, j: NonNullable<typeof jump>, dt: number, time: number): number {
+    j.t += dt;
+    const f = l.flight.jumpAt(j.plan, j.t);
+    renderPose.pos.x = f.pose.pos.x;
+    renderPose.pos.y = f.pose.pos.y;
+    renderPose.pos.z = f.pose.pos.z;
+    renderPose.heading = f.pose.heading;
+    renderPose.pitch = f.pose.pitch;
+    renderPose.bank = f.pose.bank;
+    renderPose.speed = f.pose.speed;
+    renderPose.vy = 0;
+    renderPose.boost = 1;
+    // The flame, and the wider view that goes with it, for as long as the plane is going flat out.
+    renderPose.boosting = f.pose.speed > 90;
+    const stiff = Math.min(10, Math.max(1, f.pose.speed / 55));
+    if (f.far && !j.cut) {
+      // The plane has just been moved across the city, under the cover: the camera goes with it.
+      j.cut = true;
+      l.camera.snap(renderPose);
+      l.hold.reset(l.camera.camera);
+    } else {
+      l.hold.restore(l.camera.camera);
+      l.camera.update(dt, renderPose, l.world.query, stiff);
+    }
+    // Going in, let go of the landmark's wide shot quickly; coming out, start pulling back to the new one.
+    l.hold.apply(f.far ? dt : dt * 2.5, l.camera.camera, f.settle ? placement(j.target) : null, l.world.query, null);
+    l.portals.update(f);
+    ui.setVeil(f.close > 0 && f.open < 1 ? { stop: j.target, close: f.close, open: f.open, time } : null);
+    if (f.done) {
+      const at = j.plan.join;
+      l.sim.reset({ pos: { x: at.x, y: at.y, z: at.z }, heading: at.heading, speed: l.flight.JUMP.holdSpeed });
+      pacer.reset();
+      lastWarp = 1;
+      dispatch({ type: 'ARRIVED' });
+    }
+    return stiff;
+  }
+
   function targetInfo(l: Loaded, pose: FlightState): TargetInfo | null {
     const id =
-      state.kind === 'autopilot' ? state.target : (holdingAt(state) ?? navSelected ?? proximityCurrent);
+      state.kind === 'autopilot' || state.kind === 'portal' ? state.target : (holdingAt(state) ?? navSelected ?? proximityCurrent);
     const stop = id ? placement(id) : null;
     if (!stop) return null;
     const dx = stop.x - pose.pos.x;
@@ -1049,6 +1145,10 @@ export function startApp(): void {
         return true;
       },
       autopilot: (id: StopId) => dispatch({ type: 'ENGAGE', stop: id }),
+      /** Jump to a stop through the rings (with no id: skip the flight under way). */
+      jump: (id?: StopId) => dispatch({ type: 'PORTAL', stop: id }),
+      /** The jump under way, if any: seconds in, and the plan it is following. */
+      jumping: () => (jump ? { t: jump.t, cut: jump.cut, plan: jump.plan } : null),
       /** In a room: stand in front of a hotspot (by id), facing it. */
       roomFace: (id: string, out = 2.5) => {
         const spot = SKY_DECK_SPOTS.find((s) => s.id === id);

@@ -13,6 +13,7 @@ import type { Block, SiteContent, StopId } from '../../content/types';
 import { ACCENTS } from '../../shared/palette';
 import { h, prefersReducedMotion as reducedMotion, setText } from '../dom';
 import { stopHash } from '../format';
+import { type Onward, createOnwardRow } from '../onwardRow';
 import { portraitSvg } from '../portrait';
 
 /** Typewriter speed, characters per second. */
@@ -172,9 +173,7 @@ export function createChatView(content: SiteContent, dispatch: (e: AppEvent) => 
   });
 
   // After the chat: the next stop not yet seen. Hidden once everything has been.
-  const onward = h('button', { class: 'aw-btn aw-chat__onward', type: 'button', hidden: true });
-  let onOnward: (() => void) | null = null;
-  onward.addEventListener('click', () => onOnward?.());
+  const onward = createOnwardRow('aw-chat__onward');
 
   const all = h('a', { class: 'aw-link aw-briefing__all', text: 'Read everything as a page' });
   const disclosure = h('span', { class: 'aw-chat__disclosure', text: 'Pre-written answers for now' });
@@ -195,7 +194,7 @@ export function createChatView(content: SiteContent, dispatch: (e: AppEvent) => 
     log,
     suggest,
     form,
-    onward,
+    onward.el,
     meta,
     status,
   );
@@ -366,11 +365,15 @@ export function createChatView(content: SiteContent, dispatch: (e: AppEvent) => 
         chain(() => say(() => backend.greet(), 450));
       }
     },
-    /** Show the "next stop" button (label and handler), or hide it with null. */
-    setNext(a: { label: string; run: () => void } | null): void {
-      onOnward = a?.run ?? null;
-      onward.hidden = !a;
-      if (a) setText(onward, a.label);
+    /** Show the "next stop" row (fly there, or jump there), or hide it with null. */
+    setNext(a: Onward | null): void {
+      onward.set(a);
+    },
+    /** The chat has just opened at its stop: bring the panel in. */
+    arrive(): void {
+      el.classList.remove('is-arriving');
+      void el.offsetWidth;
+      el.classList.add('is-arriving');
     },
     /** Called on every UI sync while the chat is not showing: settle any reply in progress. */
     hide(): void {

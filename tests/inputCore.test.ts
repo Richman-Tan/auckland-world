@@ -51,9 +51,10 @@ describe('input core', () => {
     press('Enter');
     press('KeyE');
     press('KeyH');
+    press('KeyJ');
     for (let i = 1; i <= 9; i++) press(`Digit${i}`);
-    expect(seen.slice(0, 7)).toEqual(['nav', 'nav', 'briefing', 'back', 'engage', 'interact', 'help']);
-    expect(seen.slice(7)).toEqual(['select1', 'select2', 'select3', 'select4', 'select5', 'select6', 'select7', 'select8', 'select9']);
+    expect(seen.slice(0, 8)).toEqual(['nav', 'nav', 'briefing', 'back', 'engage', 'interact', 'help', 'jump']);
+    expect(seen.slice(8)).toEqual(['select1', 'select2', 'select3', 'select4', 'select5', 'select6', 'select7', 'select8', 'select9']);
     expect(core.mode).toBe('flight');
   });
 

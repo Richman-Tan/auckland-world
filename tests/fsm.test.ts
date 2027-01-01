@@ -26,6 +26,49 @@ describe('fsm', () => {
     expect(s).toEqual({ kind: 'flying' });
   });
 
+  it('a jump from the map goes through the rings and opens the stop; nothing calls it off', () => {
+    let s = run({ kind: 'flying' }, { type: 'OPEN_NAV' }, { type: 'NAV_SELECT', stop: 'study' }, { type: 'PORTAL' });
+    expect(s).toEqual({ kind: 'portal', target: 'study' });
+    expect(simulationRunning(s)).toBe(false);
+    for (const e of [{ type: 'BACK' }, { type: 'CANCEL_AUTOPILOT' }, { type: 'OPEN_NAV' }, { type: 'ENGAGE', stop: 'work' }, { type: 'PORTAL', stop: 'work' }] as const) {
+      expect(transition(s, e, ctx)).toBe(s);
+    }
+    s = run(s, { type: 'ARRIVED' });
+    expect(s).toEqual({ kind: 'briefing', stop: 'study', page: 0, pageCount: 2 });
+  });
+
+  it('a jump needs somewhere to go, and somewhere other than here', () => {
+    const nav: AppState = { kind: 'nav', selected: null };
+    expect(transition(nav, { type: 'PORTAL' }, ctx)).toBe(nav);
+    const flying: AppState = { kind: 'flying' };
+    expect(transition(flying, { type: 'PORTAL' }, ctx)).toBe(flying);
+    expect(transition(flying, { type: 'PORTAL', stop: 'work' }, ctx)).toEqual({ kind: 'portal', target: 'work' });
+    const here: AppState = { kind: 'briefing', stop: 'work', page: 0, pageCount: 2 };
+    expect(transition(here, { type: 'PORTAL', stop: 'work' }, ctx)).toBe(here);
+    expect(transition(here, { type: 'PORTAL' }, ctx)).toBe(here);
+  });
+
+  it('a jump skips the rest of a flight on autopilot, to the same stop', () => {
+    const s = run({ kind: 'autopilot', target: 'offclock', phase: 'cruise' }, { type: 'PORTAL' });
+    expect(s).toEqual({ kind: 'portal', target: 'offclock' });
+  });
+
+  it('a jump leads on from a briefing, the chat and a room', () => {
+    expect(run({ kind: 'briefing', stop: 'work', page: 1, pageCount: 2 }, { type: 'PORTAL', stop: 'study' })).toEqual({ kind: 'portal', target: 'study' });
+    expect(run({ kind: 'chat', stop: 'talk' }, { type: 'PORTAL', stop: 'work' })).toEqual({ kind: 'portal', target: 'work' });
+    expect(run({ kind: 'room', stop: 'projects', panel: 1, pageCount: 4 }, { type: 'PORTAL', stop: 'work' })).toEqual({ kind: 'portal', target: 'work' });
+    // The chat is where a jump to its stop ends, as a flight there does.
+    expect(run({ kind: 'portal', target: 'talk' }, { type: 'ARRIVED' })).toEqual({ kind: 'chat', stop: 'talk' });
+  });
+
+  it('a jump can be paused and picked up again, and cut short to the stop', () => {
+    const s: AppState = { kind: 'portal', target: 'work' };
+    const paused = transition(s, { type: 'PAUSE', reason: 'hidden' }, ctx);
+    expect(paused.kind).toBe('paused');
+    expect(transition(paused, { type: 'RESUME' }, ctx)).toEqual(s);
+    expect(transition(s, { type: 'JUMP', stop: 'work' }, ctx)).toEqual({ kind: 'briefing', stop: 'work', page: 0, pageCount: 2 });
+  });
+
   it('engage with nothing selected does nothing', () => {
     const s: AppState = { kind: 'nav', selected: null };
     expect(transition(s, { type: 'ENGAGE' }, ctx)).toBe(s);

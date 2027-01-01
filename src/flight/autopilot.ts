@@ -32,10 +32,14 @@ export const AUTOPILOT = {
    * boost in every four, and at eight times the pace that is the plane surging and sagging twice a
    * second, with the camera pulling back and in each time.
    */
-  warpPerM: 480,
+  warpPerM: 260,
   warpMax: 10,
-  /** Never slower than this on the cruise: the descent that follows it runs at twice the pace, and slowing below that only to speed up again reads as a hitch. */
-  warpCruiseMin: 2,
+  /**
+   * Never slower than this on the cruise. The descent that follows runs at twice the pace, and
+   * slowing below that only to speed up again reads as a hitch; and a short hop, which never has
+   * far enough to go to earn more, should still not crawl.
+   */
+  warpCruiseMin: 3,
   descentAngle: 10 * DEG,
   arriveFactor: 1.2,
   waypointReach: 90,

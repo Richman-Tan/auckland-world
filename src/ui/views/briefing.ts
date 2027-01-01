@@ -5,8 +5,11 @@ import { blocksHtml } from '../../content/renderHtml';
 import { ACCENTS } from '../../shared/palette';
 import { h, setText } from '../dom';
 import { stopHash } from '../format';
+import { createIcon } from '../icon';
+import { type Onward, createOnwardRow } from '../onwardRow';
 
 export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent) => void) {
+  const icon = createIcon('aw-briefing__icon');
   const kicker = h('p', { class: 'aw-briefing__kicker' });
   const x = h('button', { class: 'aw-btn aw-briefing__x', type: 'button', 'aria-label': 'Close briefing', text: '×' });
   x.addEventListener('click', () => dispatch({ type: 'CLOSE_BRIEFING' }));
@@ -30,6 +33,8 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
   const title = h('h2', { class: 'aw-briefing__title', id: 'aw-briefing-h', tabindex: -1 });
   const sub = h('p', { class: 'aw-briefing__sub' });
   const period = h('p', { class: 'aw-briefing__period' });
+  // The page's headline figures, large: the same ones the read-as-page view leads with.
+  const stats = h('dl', { class: 'aw-briefing__stats', hidden: true });
   const body = h('div', { class: 'aw-briefing__body', tabindex: 0, role: 'region', 'aria-label': 'Briefing text' });
 
   const back = h('button', { class: 'aw-btn', type: 'button', text: '← Back' });
@@ -46,29 +51,34 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
   let onAction: (() => void) | null = null;
   action.addEventListener('click', () => onAction?.());
   // Where to go after this stop: the next one not yet seen (the tour), or the chat once all are.
-  const onward = h('button', { class: 'aw-btn aw-briefing__onward', type: 'button', hidden: true });
-  let onOnward: (() => void) | null = null;
-  onward.addEventListener('click', () => onOnward?.());
+  const onward = createOnwardRow('aw-briefing__onward', { go: 'N', jump: 'J' });
 
   const foot = h(
     'div',
     { class: 'aw-briefing__foot' },
     action,
     h('div', { class: 'aw-briefing__nav' }, back, dots, next),
-    onward,
+    onward.el,
     h('div', { class: 'aw-briefing__meta' }, all, hintEl),
     status,
   );
   const el = h(
     'section',
     { class: 'aw-briefing aw-panel', hidden: true, role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'aw-briefing-h', tabindex: -1 },
-    h('div', { class: 'aw-briefing__top' }, kicker, h('div', { class: 'aw-briefing__tools' }, copy, x)),
-    h('div', { class: 'aw-briefing__head' }, title, sub, period),
+    h('div', { class: 'aw-briefing__top' }, h('div', { class: 'aw-briefing__where' }, icon.el, kicker), h('div', { class: 'aw-briefing__tools' }, copy, x)),
+    h('div', { class: 'aw-briefing__head' }, title, sub, period, stats),
     body,
     foot,
   );
 
   let shown = '';
+
+  /** Play one of the panel's entrances from its start: 'is-arriving' (the whole panel) or 'is-turning' (a page). */
+  function replay(cls: 'is-arriving' | 'is-turning'): void {
+    el.classList.remove('is-arriving', 'is-turning');
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
 
   return {
     el,
@@ -79,17 +89,22 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
       if (!stop) return;
       const key = `${stopId}:${pageIndex}`;
       if (key === shown) return;
+      // Another page of the stop already showing turns over; anything else is a fresh panel.
+      if (shown.startsWith(`${stopId}:`)) replay('is-turning');
       shown = key;
       const n = stop.briefing.length;
       const idx = Math.min(Math.max(pageIndex, 0), n - 1);
       const page = stop.briefing[idx];
       el.style.setProperty('--accent', ACCENTS[stop.beacon.color]);
+      icon.set(stop.beacon.icon, stop.beacon.color);
       setText(kicker, `${stop.label} · ${stop.place}`);
       setText(title, page.title);
       setText(sub, page.subtitle ?? '');
       sub.hidden = !page.subtitle;
       setText(period, page.period ?? '');
       period.hidden = !page.period;
+      stats.replaceChildren(...(page.stats ?? []).map((st) => h('div', {}, h('dt', { text: st.label }), h('dd', { text: st.value }))));
+      stats.hidden = !page.stats?.length;
       body.innerHTML = blocksHtml(page.blocks, { newTab: true });
       body.scrollTop = 0;
       dots.replaceChildren(
@@ -117,11 +132,13 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
       action.hidden = !a;
       if (a) action.replaceChildren(document.createTextNode(a.label), ...(a.key ? [h('span', { class: 'aw-kbd', text: a.key })] : []));
     },
-    /** Show the "next stop" button (label and handler), or hide it with null. */
-    setNext(a: { label: string; key?: string; run: () => void } | null): void {
-      onOnward = a?.run ?? null;
-      onward.hidden = !a;
-      if (a) onward.replaceChildren(document.createTextNode(a.label), ...(a.key ? [h('span', { class: 'aw-kbd', text: a.key })] : []));
+    /** Show the "next stop" row (fly there, or jump there), or hide it with null. */
+    setNext(a: Onward | null): void {
+      onward.set(a);
+    },
+    /** The panel has just opened at a stop: bring it in, and its contents after it. */
+    arrive(): void {
+      replay('is-arriving');
     },
     setCloseLabel(text: string): void {
       x.setAttribute('aria-label', text);

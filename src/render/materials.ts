@@ -904,11 +904,83 @@ void main() {
   );
 }
 
+/* ------------------------------------------------------------------ portal */
+
+/**
+ * A jump ring (flight/portal.ts): one square facing along the plane's path, drawn as a rim of
+ * chasing blocks, sparks thrown off it, and inside it a surface that winds in to a bright middle.
+ * All of it is solid pixels or none (no blending), so the plane sinks into the surface as it
+ * crosses it and the low-resolution picture keeps its hard edges.
+ *
+ *   uColor, uAlt   the stop's colour and the tone set against it
+ *   uOpen          0 closed to 1 open: the ring comes and goes through a dither as well as by size
+ *   uDisc          1 draws the surface inside the ring; 0 leaves it clear, to be looked through
+ */
+export function createPortalMaterial(shared: SharedUniforms): ShaderMaterial {
+  return make(
+    shared,
+    /* glsl */ `
+out vec2 vP;
+void main() {
+  vP = position.xy;
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+}`,
+    /* glsl */ `
+in vec2 vP;
+uniform vec3 uColor;
+uniform vec3 uAlt;
+uniform float uOpen;
+uniform float uDisc;
+const vec3 INK = vec3(0.043, 0.110, 0.125);
+void main() {
+  // The square is one and a half ring radii from middle to edge: q is 1 at the ring's outer edge.
+  float q = length(vP) * 1.5;
+  float turn = atan(vP.y, vP.x) / 6.2831853 + 0.5;
+  float d = bayer4(gl_FragCoord.xy);
+  if (uOpen < 0.97 && d > uOpen * 1.15) discard;
+  vec3 c;
+  if (q > 1.0) {
+    // Sparks: in some of 36 directions, a fleck flying out from the rim and shrinking as it goes.
+    float lane = floor(turn * 36.0);
+    float across = abs(fract(turn * 36.0) - 0.5);
+    float seed = hash21(vec2(lane, 3.0));
+    float along = fract(seed * 17.0 + uTime * (0.6 + seed));
+    float size = 0.05 * (1.0 - along);
+    if (seed < 0.5 || across > 0.22 || abs(q - (1.04 + along * 0.42)) > size) discard;
+    c = mix(uAlt, uColor, step(0.45, along));
+  } else if (q > 0.84) {
+    // The rim: blocks of the two colours chasing round, with a dark line inside and out.
+    float block = step(0.5, fract(turn * 14.0 - uTime * 0.8));
+    c = mix(uColor, uAlt, block);
+    if (q > 0.965 || q < 0.87) c = INK;
+  } else {
+    if (uDisc < 0.5) discard;
+    // The surface: three arms winding in to a bright middle, in three flat tones.
+    float arms = fract(q * 2.6 - turn * 3.0 - uTime * 1.7);
+    float lum = (1.0 - q / 0.84) * 0.95 + (arms - 0.5) * 0.55;
+    c = lum > 0.74 + d * 0.22 ? uAlt : (lum > 0.24 + d * 0.3 ? uColor : mix(INK, uColor, 0.3));
+  }
+  outColor = vec4(c, 1.0);
+}`,
+    {
+      uColor: { value: col(ACCENTS.kowhai) },
+      uAlt: { value: col(ACCENTS.cream) },
+      uOpen: { value: 0 },
+      uDisc: { value: 1 },
+    },
+    // Drawn with the see-through things, and last of them (flight/portal.ts), so that the icons of
+    // other stops, which ignore depth, do not show on the ring's surface. It is still solid.
+    { side: DoubleSide, transparent: true },
+  );
+}
+
 /* ----------------------------------------------------------------- beacons */
 
 export interface BeaconUniforms {
   uColor: { value: Color };
   uActive: { value: number };
+  /** 1 the moment the plane reaches the stop, falling to 0 over a second or two (render/beacons.ts). */
+  uFlare: { value: number };
 }
 
 export function createColumnMaterial(shared: SharedUniforms, color: PaletteKey): ShaderMaterial {
@@ -933,26 +1005,29 @@ in float vH;
 in vec3 vNrm;
 uniform vec3 uColor;
 uniform float uActive;
+uniform float uFlare;
 uniform float uHeight;
 void main() {
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
   vec2 hv = normalize(toCam.xz + vec2(1e-5));
   float rim = abs(dot(normalize(vNrm.xz + vec2(1e-5)), hv));
-  float stripe = step(0.5, fract(vWorld.y / 16.0 - uTime * 0.4));
+  // On arrival the stripes race up the column and it burns brighter.
+  float stripe = step(0.5, fract(vWorld.y / 16.0 - uTime * (0.4 + 2.6 * uFlare)));
   float pulse = 0.5 + 0.5 * sin(uTime * 3.0);
-  float boost = 1.0 + uActive * (0.55 + 0.45 * pulse);
+  float boost = 1.0 + uActive * (0.55 + 0.45 * pulse) + 1.6 * uFlare;
   float a = (0.20 + 0.26 * stripe) * pow(max(1.0 - vH, 0.0), 1.2);
   a *= (0.4 + 0.6 * rim) * boost;
   a *= mix(1.0, 0.75, smoothstep(1500.0, 4500.0, dist));
   a = clamp(a, 0.0, 1.0);
   a = floor(a * 6.0 + bayer4(gl_FragCoord.xy)) / 6.0;
-  vec3 c = uColor * (1.0 + 0.35 * stripe + 0.25 * uActive);
+  vec3 c = uColor * (1.0 + 0.35 * stripe + 0.25 * uActive + 0.5 * uFlare);
   outColor = vec4(c, a);
 }`,
     {
       uColor: { value: col(ACCENTS[color]) },
       uActive: { value: 0 },
+      uFlare: { value: 0 },
       uHeight: { value: 700 },
     },
     {
@@ -982,6 +1057,7 @@ in vec3 vWorld;
 in vec2 vLocal;
 uniform vec3 uColor;
 uniform float uActive;
+uniform float uFlare;
 uniform float uRadius;
 void main() {
   float dist = length(cameraPosition - vWorld);
@@ -991,7 +1067,12 @@ void main() {
   float pulse = step(abs(r - rp), 0.05 + 0.02 * uActive) * (1.0 - ph);
   float edge = step(0.9, r) * step(r, 1.0);
   float disc = 0.12 * step(r, 1.0);
-  float a = (disc + edge * 0.6 + pulse * 0.8) * (1.0 + uActive * 0.8);
+  // On arrival: two rings run out from the middle to the edge, one behind the other (the ring
+  // itself is drawn larger for the moment, in render/beacons.ts, so they travel a long way).
+  float out1 = 1.0 - uFlare;
+  float out2 = out1 * 1.6 - 0.35;
+  float burst = uFlare * (step(abs(r - out1), 0.05) + step(abs(r - out2), 0.035) * step(0.0, out2));
+  float a = (disc + edge * 0.6 + pulse * 0.8) * (1.0 + uActive * 0.8) + burst;
   a = clamp(a, 0.0, 1.0);
   a = floor(a * 5.0 + bayer4(gl_FragCoord.xy)) / 5.0;
   outColor = vec4(uColor * 1.2, a);
@@ -999,6 +1080,7 @@ void main() {
     {
       uColor: { value: col(ACCENTS[color]) },
       uActive: { value: 0 },
+      uFlare: { value: 0 },
       uRadius: { value: radius },
     },
     { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide },

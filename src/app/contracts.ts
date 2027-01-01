@@ -170,6 +170,7 @@ export type InputAction =
   | 'prev' // ArrowLeft / A in dialogs
   | 'help' // H
   | 'nextStop' // N in a briefing: fly on to the next stop not yet seen
+  | 'jump' // J: through the rings to the stop picked, or the one being flown to
   | 'menu' // the pause menu, from anywhere (touch MENU button, gamepad Start); Esc gets there by backing out
   | 'select1'
   | 'select2'
@@ -243,6 +244,8 @@ export interface WorldScene {
   setStops(stops: StopPlacement[]): void;
   /** Highlight the active/selected stop's beacon. */
   setActiveStop(id: StopId | null): void;
+  /** The plane has just reached this stop: its beacon flares for a moment. */
+  flareStop(id: StopId): void;
   /** Show the Sky Deck interior (and hide the beacons) while visiting it. */
   setInterior(on: boolean): void;
   /** Per-frame animation (water, beacons, lights). */
@@ -353,8 +356,13 @@ export interface UiApi {
   setClock(text: string | null): void;
   /** Which stops have been seen: ticks on the title and map, and the "next stop" button. */
   setProgress(p: ProgressView): void;
-  /** Cut through black (a jump to another stop without flying there). */
+  /** Cut through black (another stop opened without travelling there: browser Back, reduced motion). */
   flash(): void;
+  /**
+   * The cover over the screen in the middle of a jump, in the colours of the stop it is going to:
+   * `close` and `open` run 0 to 1 (flight/portalJump.ts). Null takes it away.
+   */
+  setVeil(v: { stop: StopId; close: number; open: number; time: number } | null): void;
   /** Right edge (CSS px) of the title screen's text block while it is showing, else null. */
   titleRight(): number | null;
   /** Where "Read it as a page" on the error screen leads, e.g. /page/#projects-wie-academy for a link to that page. */

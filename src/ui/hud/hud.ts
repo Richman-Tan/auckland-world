@@ -19,6 +19,8 @@ export interface Hud {
   toast(text: string, kind?: 'info' | 'warn'): void;
   setActive(active: boolean): void;
   setAutopilotLabel(text: string | null): void;
+  /** While the autopilot flies: the offer to skip the rest of the flight to this stop (null hides it). */
+  setSkip(destination: string | null): void;
   /** Pixel scale (the --px value) for tape offsets. */
   setPixelScale(px: number): void;
 }
@@ -78,6 +80,12 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
   // single tap on a phone (the key hints are hidden on touch screens by CSS).
   const prompt = h('div', { class: 'aw-prompt', role: 'group', hidden: true });
 
+  // During a flight on autopilot: one press (or tap) skips the rest of it, through the rings.
+  const skipWhere = h('span', { class: 'aw-prompt__where' });
+  const skipBtn = h('button', { class: 'aw-prompt__act', type: 'button' }, h('b', { class: 'aw-prompt__key', text: '[J]' }), document.createTextNode(' Skip the flight'));
+  skipBtn.addEventListener('click', () => dispatch({ type: 'PORTAL' }));
+  const skip = h('div', { class: 'aw-prompt aw-hud__skip', role: 'group', hidden: true }, skipWhere, skipBtn);
+
   // Sound is off until asked for; this is the quick way to it (the pause menu has the same switch).
   const soundBtn = settings ? h('button', { class: 'aw-hud__sound', type: 'button' }) : null;
   if (settings && soundBtn) {
@@ -91,7 +99,7 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
     paint();
   }
 
-  const el = h('div', { class: 'aw-hud', hidden: true }, compassWrap, apChip, deck, pullUp, arrow, prompt, toasts, soundBtn);
+  const el = h('div', { class: 'aw-hud', hidden: true }, compassWrap, apChip, deck, pullUp, arrow, prompt, skip, toasts, soundBtn);
 
 
   const cctx = compass.getContext('2d');
@@ -206,6 +214,12 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
         setText(apChip, text);
         setHidden(apChip, false);
       }
+    },
+    setSkip(destination) {
+      setHidden(skip, destination === null);
+      if (destination === null) return;
+      setText(skipWhere, `Flying to ${destination}`);
+      skip.setAttribute('aria-label', `Flying to ${destination}. J: skip the flight and jump there`);
     },
     setPixelScale(v) {
       if (v !== px) {

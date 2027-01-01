@@ -7,7 +7,7 @@
 /** What the visitor is doing, as far as sound goes. */
 export type SoundScene = 'flight' | 'hold' | 'room' | 'silent';
 
-export type Cue = 'arrive' | 'select' | 'page' | 'bump' | 'land';
+export type Cue = 'arrive' | 'select' | 'page' | 'bump' | 'jump' | 'land';
 
 export interface EngineVoice {
   /** Engine note, Hz. */
@@ -168,6 +168,13 @@ export function createSound(): Sound | null {
         case 'bump':
           note('sine', 140, 48, 0.2, 0.3);
           note('square', 90, 40, 0.09, 0.08);
+          break;
+        case 'jump':
+          // The ring opening and the plane winding up into it, then the drop out at the other end
+          // (timed to flight/portalJump.ts: a second to the ring, and the cover clears at 1.6).
+          note('triangle', 220, 880, 0.9, 0.1);
+          note('sine', 110, 1320, 1.05, 0.08);
+          note('sine', 990, 180, 0.5, 0.12, 1.62);
           break;
       }
     },

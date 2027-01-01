@@ -44,6 +44,12 @@ export interface Pacer {
    *           return true to end that tick early
    */
   advance(dt: number, asked: number, mark: () => void, step: (dt: number) => boolean | void): Paced;
+  /**
+   * Back to real time with nothing left over. Only for when the plane has been put somewhere by
+   * other means (a jump): calling it between ordinary frames throws away the time between ticks,
+   * which is the stutter this module exists to prevent.
+   */
+  reset(): void;
 }
 
 export function createPacer(): Pacer {
@@ -71,6 +77,10 @@ export function createPacer(): Pacer {
       }
       if (steps >= MAX_STEPS_PER_FRAME) acc = 0;
       return { blend: acc / STEP, warp, steps };
+    },
+    reset() {
+      acc = 0;
+      warp = 1;
     },
   };
 }

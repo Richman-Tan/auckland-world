@@ -1,4 +1,8 @@
-/** Beacons: an additive light column, a pulsing ground ring and a 16x16 pixel icon billboard per stop. */
+/**
+ * Beacons: an additive light column, a pulsing ground ring and a 16x16 pixel icon billboard per stop.
+ * When the plane reaches a stop its beacon flares: the column burns brighter, the ring throws two
+ * waves out across the ground and the icon doubles in size for a beat.
+ */
 import {
   CylinderGeometry,
   Group,
@@ -21,6 +25,10 @@ const RING_RADIUS = 50;
 /** Icon size on screen, in internal pixels: the 16 x 16 icon at 1:1, so every texel stays one crisp pixel. */
 const ICON_PX = 16;
 const ICON_LIFT = 45;
+/** Seconds a flare lasts, how far the ground ring spreads at its widest, and the first part of it the icon is doubled for. */
+const FLARE_S = 1.7;
+const FLARE_SPREAD = 2.6;
+const FLARE_ICON = 0.28;
 
 interface Entry {
   id: StopId;
@@ -28,7 +36,10 @@ interface Entry {
   ring: ShaderMaterial;
   icon: ShaderMaterial;
   tex: Texture;
+  ringMesh: Mesh;
   active: number;
+  /** 1 when the plane arrives, falling to 0 over FLARE_S. */
+  flare: number;
 }
 
 export class Beacons {
@@ -70,12 +81,18 @@ export class Beacons {
       im.name = `beacon-icon-${s.id}`;
 
       this.group.add(cm, rm, im);
-      this.entries.push({ id: s.id, column, ring, icon, tex, active: s.id === this.activeId ? 1 : 0 });
+      this.entries.push({ id: s.id, column, ring, icon, tex, ringMesh: rm, active: s.id === this.activeId ? 1 : 0, flare: 0 });
     }
   }
 
   setActive(id: StopId | null) {
     this.activeId = id;
+  }
+
+  /** The plane has just reached this stop. */
+  flare(id: StopId) {
+    const e = this.entries.find((x) => x.id === id);
+    if (e) e.flare = 1;
   }
 
   update(dt: number) {
@@ -86,6 +103,14 @@ export class Beacons {
       e.column.uniforms.uActive.value = e.active;
       e.ring.uniforms.uActive.value = e.active;
       e.icon.uniforms.uActive.value = e.active;
+      if (e.flare <= 0 && e.column.uniforms.uFlare.value === 0) continue;
+      e.flare = Math.max(0, e.flare - dt / FLARE_S);
+      e.column.uniforms.uFlare.value = e.flare;
+      e.ring.uniforms.uFlare.value = e.flare;
+      // The ring is spread wide while its waves run out, and back to its own size as they fade.
+      e.ringMesh.scale.setScalar(1 + (FLARE_SPREAD - 1) * Math.sin(Math.PI * Math.min(1, e.flare * 1.15)) ** 0.6);
+      // Twice the size is still one texel to a whole number of pixels, so the icon stays crisp.
+      e.icon.uniforms.uPxSize.value = e.flare > 1 - FLARE_ICON ? ICON_PX * 2 : ICON_PX;
     }
   }
 

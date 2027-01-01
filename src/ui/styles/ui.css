@@ -448,7 +448,8 @@
 /* The same, when the visitor picks Reduced motion in the settings. */
 html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::before, html[data-motion='reduced'] .aw-ui *::after { animation: none !important; transition: none !important; }
 .aw-ui[data-state='briefing'] .aw-prompt, .aw-ui[data-state='briefing'] .aw-pullup, .aw-ui[data-state='briefing'] .aw-arrow,
-.aw-ui[data-state='chat'] .aw-prompt, .aw-ui[data-state='chat'] .aw-pullup, .aw-ui[data-state='chat'] .aw-arrow { display: none; }
+.aw-ui[data-state='chat'] .aw-prompt, .aw-ui[data-state='chat'] .aw-pullup, .aw-ui[data-state='chat'] .aw-arrow,
+.aw-ui[data-state='portal'] .aw-prompt, .aw-ui[data-state='portal'] .aw-pullup, .aw-ui[data-state='portal'] .aw-arrow { display: none; }
 .aw-ui .aw-briefing__x { font-family: var(--sans); }
 .aw-ui .aw-chat__role { margin-top: 4px; }
 .aw-ui .aw-chat__links { margin-top: calc(var(--u) * 2); }
@@ -496,8 +497,11 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
 .aw-nav__seen { color: var(--kowhai); text-transform: uppercase; font-size: 11px; }
 .aw-briefing__tools { display: flex; align-items: flex-start; gap: calc(var(--u) * 2); flex: none; }
 .aw-ui .aw-briefing__copy { min-height: 44px; padding: 0 calc(var(--u) * 3); font-size: 11px; }
-.aw-ui .aw-briefing__onward, .aw-ui .aw-chat__onward { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; border-color: var(--accent, var(--cream)); }
-.aw-ui .aw-chat__onward { width: auto; margin: 0 calc(var(--u) * 4) calc(var(--u) * 2); }
+.aw-onward { display: flex; gap: calc(var(--u) * 2); }
+.aw-ui .aw-onward__go { flex: 1; min-width: 0; justify-content: space-between; text-align: left; border-color: var(--accent, var(--cream)); }
+.aw-ui .aw-onward__jump { flex: none; border-color: var(--accent, var(--cream)); color: var(--accent, var(--cream)); }
+.aw-ui .aw-onward__jump:hover { background: var(--accent, var(--cream)); color: var(--ink); }
+.aw-chat__onward { margin: 0 calc(var(--u) * 4) calc(var(--u) * 2); }
 
 /* ---------------------------------------------------------------- settings */
 .aw-settings { display: grid; gap: calc(var(--u) * 3); }
@@ -532,7 +536,7 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
   .aw-briefing:not([data-last='true']) .aw-briefing__onward { display: none; }
 }
 @media (pointer: coarse) {
-  .aw-briefing__action .aw-kbd, .aw-briefing__onward .aw-kbd { display: none; }
+  .aw-briefing__action .aw-kbd, .aw-briefing__onward .aw-kbd, .aw-nav__actions .aw-kbd { display: none; }
 }
 
 /* ---------------------------------------------------------- chat: who wrote it */
@@ -554,3 +558,102 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
 .aw-boot { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; }
 /* A link straight to a stop skips the title: keep its prerendered copy out of the first paint. */
 html.aw-deep .aw-title { display: none; }
+
+/* ------------------------------------------------------------------- a jump */
+/* The cover in the middle of a jump: a small canvas of hard pixels stretched over the whole view. */
+.aw-veil { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; z-index: 45; }
+.aw-hud__ap { z-index: 1; }
+
+/* ------------------------------------------------------- reaching a stop */
+/* The title card: a band across the part of the view the panel leaves free. */
+.aw-arrive {
+  position: absolute; left: 0; right: calc(min(440px, 100vw - 24px) + var(--safe-r) + 12px); bottom: 14%;
+  display: grid; justify-items: center; pointer-events: none; z-index: 2;
+}
+.aw-arrive__band {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, auto); align-items: center; justify-content: center;
+  gap: calc(var(--u) * 2) calc(var(--u) * 6); width: 100%; padding: calc(var(--u) * 5) calc(var(--u) * 8);
+  background: linear-gradient(90deg, rgba(6, 18, 22, 0), rgba(6, 18, 22, 0.86) 16%, rgba(6, 18, 22, 0.86) 84%, rgba(6, 18, 22, 0));
+}
+.aw-arrive__band::before, .aw-arrive__band::after { content: ''; position: absolute; left: 10%; right: 10%; height: var(--u); background: var(--accent, var(--kowhai)); }
+.aw-arrive__band::before { top: 0; }
+.aw-arrive__band::after { bottom: 0; }
+.aw-icon { display: block; image-rendering: pixelated; }
+.aw-arrive__icon { width: calc(var(--u) * 32); height: calc(var(--u) * 32); }
+.aw-arrive__text { min-width: 0; display: grid; gap: calc(var(--u) * 1); }
+.aw-arrive__place { color: var(--accent, var(--kowhai)); text-transform: uppercase; letter-spacing: 0.22em; font-size: 12px; }
+.aw-arrive__name { font-family: var(--display); font-size: clamp(56px, 7.2vw, 104px); line-height: 0.82; text-transform: uppercase; color: var(--cream); text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 rgba(0, 0, 0, 0.55); }
+.aw-arrive__pitch { font-family: var(--sans); font-size: 15px; color: var(--cream); opacity: 0.9; }
+.aw-arrive__pips { grid-column: 1 / -1; display: flex; justify-content: center; gap: calc(var(--u) * 5); margin-top: calc(var(--u) * 3); }
+.aw-arrive__pips i { width: calc(var(--u) * 6); height: calc(var(--u) * 6); border: var(--u) solid var(--dim); }
+.aw-arrive__pips i.is-seen { background: var(--pip); border-color: var(--pip); }
+.aw-arrive__pips i.is-here { background: var(--cream); border-color: var(--cream); outline: var(--u) solid var(--pip); outline-offset: var(--u); }
+
+@keyframes aw-band-in { from { clip-path: inset(0 50%); } to { clip-path: inset(0 0); } }
+@keyframes aw-card-out { from { opacity: 1; clip-path: inset(0 0); } to { opacity: 0; clip-path: inset(0 50%); } }
+@keyframes aw-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes aw-pop { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: none; } }
+@keyframes aw-here { 50% { outline-color: var(--cream); } }
+.aw-arrive.is-on { animation: aw-card-out 0.36s steps(6) 2.3s both; }
+.aw-arrive.is-on .aw-arrive__band { animation: aw-band-in 0.34s steps(8) both; }
+.aw-arrive.is-on .aw-arrive__icon { animation: aw-pop 0.4s steps(6) 0.14s both; }
+.aw-arrive.is-on .aw-arrive__place { animation: aw-rise 0.3s steps(5) 0.2s both; }
+.aw-arrive.is-on .aw-arrive__name { animation: aw-rise 0.34s steps(6) 0.26s both; }
+.aw-arrive.is-on .aw-arrive__pitch { animation: aw-rise 0.3s steps(5) 0.38s both; }
+.aw-arrive.is-on .aw-arrive__pips { animation: aw-rise 0.3s steps(5) 0.46s both; }
+.aw-arrive.is-on .aw-arrive__pips i.is-here { animation: aw-here 0.5s steps(2) 0.8s 3; }
+
+/* The panel comes in from its edge a beat after the card, and its contents follow one after another. */
+@keyframes aw-panel-in { from { transform: translateX(calc(100% + 28px)); } to { transform: none; } }
+@keyframes aw-sheet-in { from { transform: translateY(calc(100% + 28px)); } to { transform: none; } }
+.aw-briefing.is-arriving, .aw-chat.is-arriving { animation: aw-panel-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) 0.3s both; }
+.aw-briefing.is-arriving .aw-briefing__head > *, .aw-briefing.is-arriving .aw-briefing__body > *, .aw-briefing.is-arriving .aw-briefing__foot,
+.aw-chat.is-arriving .aw-chat__head, .aw-chat.is-arriving .aw-chat__log, .aw-chat.is-arriving .aw-chat__suggest, .aw-chat.is-arriving .aw-chat__form {
+  animation: aw-rise 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(0.52s + var(--i, 0) * 60ms);
+}
+/* Turning a page: the new one settles in quickly, with no slide. */
+.aw-briefing.is-turning .aw-briefing__head > *, .aw-briefing.is-turning .aw-briefing__body > * {
+  animation: aw-rise 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 28ms);
+}
+.aw-briefing__head > :nth-child(2) { --i: 1; }
+.aw-briefing__head > :nth-child(3) { --i: 2; }
+.aw-briefing__head > :nth-child(4) { --i: 3; }
+.aw-briefing__body > :nth-child(1) { --i: 4; }
+.aw-briefing__body > :nth-child(2) { --i: 5; }
+.aw-briefing__body > :nth-child(3) { --i: 6; }
+.aw-briefing__body > :nth-child(4) { --i: 7; }
+.aw-briefing__body > :nth-child(5) { --i: 8; }
+.aw-briefing__body > :nth-child(n + 6) { --i: 9; }
+.aw-briefing__foot { --i: 6; }
+.aw-chat__log { --i: 2; }
+.aw-chat__suggest { --i: 4; }
+.aw-chat__form { --i: 5; }
+
+/* The panel's own header: the stop's icon beside where it is, under a bar of its colour. */
+.aw-briefing, .aw-chat { border-top-width: calc(var(--u) * 3); }
+.aw-briefing__where { display: flex; align-items: center; gap: calc(var(--u) * 3); min-width: 0; }
+.aw-briefing__icon { flex: none; width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+/* A page's headline figures. The label comes first for a screen reader and second for the eye. */
+.aw-briefing__stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(var(--u) * 2); margin: calc(var(--u) * 3) 0 0; }
+.aw-briefing__stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: calc(var(--u) * 2) calc(var(--u) * 3); border-left: calc(var(--u) * 2) solid var(--accent, var(--kowhai)); background: rgba(244, 236, 216, 0.06); }
+.aw-briefing__stats dd { margin: 0; font-family: var(--display); font-size: 44px; line-height: 0.85; color: var(--cream); }
+.aw-briefing__stats dt { font-family: var(--sans); font-size: 12px; line-height: 1.3; color: var(--dim); }
+
+@media (max-width: 760px) {
+  .aw-arrive { right: 0; bottom: auto; top: calc(var(--safe-t) + 64px); }
+  .aw-arrive__band { padding: calc(var(--u) * 4) calc(var(--u) * 5); gap: calc(var(--u) * 2) calc(var(--u) * 4); }
+  .aw-arrive__icon { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+  .aw-arrive__name { font-size: 52px; }
+  .aw-arrive__pitch { display: none; }
+  .aw-briefing__stats dd { font-size: 34px; }
+}
+@media (max-width: 760px) and (min-height: 481px) {
+  .aw-briefing.is-arriving, .aw-chat.is-arriving { animation-name: aw-sheet-in; }
+}
+@media (max-height: 480px) {
+  .aw-arrive { right: calc(min(400px, 52vw) + var(--safe-r) + 6px); top: auto; bottom: 10%; }
+  .aw-arrive__name { font-size: 44px; }
+  .aw-arrive__icon { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+  .aw-arrive__pitch, .aw-arrive__pips { display: none; }
+  .aw-briefing__stats { display: none; }
+}

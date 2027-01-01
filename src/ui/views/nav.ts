@@ -33,13 +33,18 @@ export function createNavView(content: SiteContent, dispatch: (e: AppEvent) => v
     list.append(h('li', {}, b));
   }
 
-  const fly = h('button', { class: 'aw-btn aw-btn--primary', type: 'button', text: 'Fly me there', 'aria-disabled': 'true' });
+  // Two ways there: through the rings in about three seconds, or the flight across the city.
+  const jump = h('button', { class: 'aw-btn aw-btn--primary', type: 'button', 'aria-disabled': 'true' }, h('span', { text: 'Jump there' }), h('span', { class: 'aw-kbd', text: 'J' }));
+  jump.addEventListener('click', () => {
+    if (selected) dispatch({ type: 'PORTAL' });
+  });
+  const fly = h('button', { class: 'aw-btn', type: 'button', 'aria-disabled': 'true' }, h('span', { text: 'Fly me there' }), h('span', { class: 'aw-kbd', text: '↵' }));
   fly.addEventListener('click', () => {
     if (selected) dispatch({ type: 'ENGAGE' });
   });
   const close = h('button', { class: 'aw-btn', type: 'button', text: 'Close', 'aria-label': 'Close destinations' });
   close.addEventListener('click', () => dispatch({ type: 'CLOSE_NAV' }));
-  const hint = h('p', { class: 'aw-stopbtn__place', text: 'Pick a destination, then pick it again or press Fly me there.' });
+  const hint = h('p', { class: 'aw-stopbtn__place', text: 'Pick a destination, then jump straight there or fly the scenic way.' });
   const seenNote = h('p', { class: 'aw-nav__seen', hidden: true });
 
   const side = h(
@@ -49,7 +54,7 @@ export function createNavView(content: SiteContent, dispatch: (e: AppEvent) => v
     hint,
     seenNote,
     list,
-    h('div', { class: 'aw-nav__actions' }, fly, h('a', { class: 'aw-link', href: '/page/', text: 'Read everything as a page' })),
+    h('div', { class: 'aw-nav__actions' }, jump, fly, h('a', { class: 'aw-link', href: '/page/', text: 'Read everything as a page' })),
   );
 
   const canvas = h('canvas', { class: 'aw-nav__map', width: 420, height: 467, 'aria-label': 'Map of central Auckland with the five stops. Use the list to choose one.', role: 'img' });
@@ -95,6 +100,7 @@ export function createNavView(content: SiteContent, dispatch: (e: AppEvent) => v
       selected = id;
       for (const [sid, b] of buttons) b.setAttribute('aria-pressed', String(sid === id));
       fly.setAttribute('aria-disabled', String(id === null));
+      jump.setAttribute('aria-disabled', String(id === null));
       // Picking with 1 to 5 or the arrows moves focus with the selection, so Enter then flies to the
       // stop that is highlighted instead of re-picking whichever button had focus.
       const target = id ? buttons.get(id) : undefined;

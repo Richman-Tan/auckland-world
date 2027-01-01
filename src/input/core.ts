@@ -46,6 +46,8 @@ const ACTION_KEYS: Record<string, InputAction> = {
   NumpadEnter: 'engage',
   KeyE: 'interact',
   KeyH: 'help',
+  // J: jump, which skips a flight on autopilot.
+  KeyJ: 'jump',
 };
 /**
  * Tab is deliberately absent: in a dialog it belongs to the browser, so focus can move between the
@@ -55,8 +57,9 @@ const DIALOG_KEYS: Record<string, InputAction> = {
   // E: land from a briefing at a stop with a room, or close a room's page and keep walking.
   KeyE: 'interact',
   KeyM: 'nav',
-  // N: on to the next stop from a briefing.
+  // N: on to the next stop from a briefing. J: the same, through the rings.
   KeyN: 'nextStop',
+  KeyJ: 'jump',
   Escape: 'back',
   Enter: 'engage',
   NumpadEnter: 'engage',

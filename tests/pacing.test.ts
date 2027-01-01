@@ -148,6 +148,19 @@ describe('a tick', () => {
     expect(paced.blend).toBe(0);
   });
 
+  it('can be put back to real time with nothing left over, for when the plane has been moved by other means', () => {
+    const pacer = createPacer();
+    for (let i = 0; i < 240; i++) pacer.advance(1 / 60, 8, () => {}, () => {});
+    const fast = pacer.advance(STEP * 0.5, 8, () => {}, () => {});
+    expect(fast.warp).toBeGreaterThan(4);
+    pacer.reset();
+    let steps = 0;
+    const after = pacer.advance(STEP * 0.5, 1, () => {}, () => void steps++);
+    expect(after.warp).toBe(1);
+    expect(steps).toBe(0);
+    expect(after.blend).toBeCloseTo(0.5, 6);
+  });
+
   it('keeps the time left over from one frame for the next, frame after frame', () => {
     // Frames a little shorter than a tick: no single one is long enough for a tick, and yet ticks
     // must come at their proper rate. (Dropping the leftover each frame would mean none ever did.)

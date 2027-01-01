@@ -15,6 +15,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 
 - **Fly.** A small flight model with boost, a chase camera, a cockpit HUD with radar and compass, and collisions with every building, the Sky Tower and the Harbour Bridge.
 - **Take the tour.** One button flies you to each of the five stops in turn on autopilot. Stops you have seen are remembered and ticked off.
+- **Or jump.** Press J and a ring opens ahead of the plane in the stop's colour; three seconds later you come out of another beside the landmark. From the map, from any briefing, or in the middle of a flight to skip the rest of it.
 - **Read.** Each stop opens a paged briefing beside its landmark. Every stop, page and room has its own link, and the browser's Back button works.
 - **Land.** At the Sky Tower you can walk around the Sky Deck, where screens play short clips of each project.
 - **Talk.** The stop on the Harbour Bridge is a chat: scripted answers for the suggested questions, Claude for anything you type, grounded only in the site's own content.
@@ -26,6 +27,10 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 <tr>
 <td width="50%"><img src="docs/screenshots/flying.jpg" alt="Flying over Victoria Quarter towards the city centre, the Sky Tower on the left, with the HUD showing speed, radar, heading and altitude"><br><sub>Over Victoria Quarter, heading into the city.</sub></td>
 <td width="50%"><img src="docs/screenshots/briefing.jpg" alt="A project briefing docked on the right while the camera circles the Sky Tower"><br><sub>A briefing opens beside its landmark while the plane holds a circle.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/jump.jpg" alt="Over the motorway at Westhaven: a red and cream ring with a spiral inside it hangs in the air ahead, and the plane is flying into it with its engine flaring"><br><sub>A jump: the ring to Projects opens over Westhaven.</sub></td>
+<td><img src="docs/screenshots/arrival.jpg" alt="Arriving at Maungawhau: rings of green light spread over the summit from the beacon, a title card reads Off the clock, and the briefing is docked on the right"><br><sub>Arriving: the beacon flares, a card names the stop, and the panel slides in.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/marina.jpg" alt="Over St Marys Bay: the motorway with its lane markings, trees on the cliff, Westhaven marina full of boats and the Harbour Bridge beyond"><br><sub>St Marys Bay: a marked motorway, trees where LiDAR says they are, Westhaven's boats and the bridge.</sub></td>
@@ -55,6 +60,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 | Land at the Sky Tower, use what you face | E | X | The prompt |
 | Destinations map | Tab or M | Y | MAP |
 | Pick a stop, then fly there | 1 to 5, then Enter | D-pad, then A | Tap it twice |
+| Jump there instead, or skip a flight | J | LT | The Jump and Skip buttons |
 | Page through a briefing | Left and right, or A and D | D-pad | Buttons |
 | Next stop, from a briefing | N | LB | Button |
 | Back | Esc | B | Buttons |
@@ -113,8 +119,8 @@ Set `ANTHROPIC_API_KEY` in the Vercel project for the AI chat; without it the ch
 - `src/app/` state machine, contracts, stop placement, routing, progress, settings, the frame-rate governor and the app loop (`app.ts`)
 - `src/world/`, `src/render/` map loading, worker extrusion, low-res renderer, terrain, water, landmarks, beacons, ambient traffic
 - `src/audio/` the synthesised sound, loaded on demand
-- `src/flight/`, `src/input/` flight model, autopilot, orbit, proximity, chase camera, plane, keyboard, mouse, touch and gamepad
-- `src/ui/` title, HUD, nav, briefing, chat, warp, pause and error views
+- `src/flight/`, `src/input/` flight model, autopilot, the jump (`portalJump.ts` plans it, `portal.ts` draws its rings), orbit, proximity, chase camera, plane, keyboard, mouse, touch and gamepad
+- `src/ui/` title, HUD, nav, briefing, chat, warp, the jump's cover and the arrival card, pause and error views
 - `src/room/` the Sky Deck: layout and hotspots, walking, and the runtime (screens, signs, first-person camera); the room's mesh is `src/world/landmarks/skyDeck.ts`
 - `src/chat/` bridge chat: scripted matching, the AI backend (`remote.ts`), the `/api/chat` handler and its system prompt
 - `api/chat.ts` Vercel Node.js function for the AI chat; `api/_site.ts` is its generated prompt (`npm run chat:site`)
@@ -144,9 +150,20 @@ Beside the place name the title shows the time in Auckland and the part of the d
 ### Tour, progress and links
 
 - **Tour.** "Take the tour" on the title screen loads the world and flies to the first stop on autopilot. Every briefing and the chat then offer "Next stop" (N in a briefing), which flies to the next stop not yet seen, in `TOUR_ORDER` (`src/app/progress.ts`), ending at the chat.
-- **Pacing** (`src/app/pacing.ts`). The flight is simulated in fixed ticks of a sixtieth of a second and drawn whenever the screen asks, so each frame draws the plane part way between the last two ticks. The autopilot shortens a crossing by running time faster (up to ten times, in proportion to the distance left), and the blend runs across the whole of a warped tick: without that the plane stood still on every frame that no tick fell in and jumped on the next, which was a stutter on more than a quarter of the frames. The warp builds and eases by a share of itself each second instead of changing gear, a part-warp is cut into equal steps, and the autopilot does not use the boost (its reserve gives a second in four, which sped up is the plane surging twice a second). Tests fly it at 50, 60, 120 and 144 Hz, on time and not.
+- **Pacing** (`src/app/pacing.ts`). The flight is simulated in fixed ticks of a sixtieth of a second and drawn whenever the screen asks, so each frame draws the plane part way between the last two ticks. The autopilot shortens a crossing by running time faster (from three times up to ten, in proportion to the distance left), and the blend runs across the whole of a warped tick: without that the plane stood still on every frame that no tick fell in and jumped on the next, which was a stutter on more than a quarter of the frames. The warp builds and eases by a share of itself each second instead of changing gear, a part-warp is cut into equal steps, and the autopilot does not use the boost (its reserve gives a second in four, which sped up is the plane surging twice a second). Tests fly it at 50, 60, 120 and 144 Hz, on time and not.
 - **Progress.** Opening a stop's briefing, chat or room marks it seen. The set is kept in `localStorage` (`aw:progress:v1`) and shown as ticks on the title and the destinations map; the site works the same with storage blocked.
 - **Links.** The address follows what is open (`src/app/route.ts`). Moving to another stop adds a history entry and a page turn rewrites the current one, so the browser's Back and Forward walk the visit a stop at a time (cutting to the stop rather than flying). "Copy link" in a briefing copies the address, and without WebGL the same link leads to that spot on `/page/`.
+
+### The jump, and arriving
+
+Flying to a stop takes ten to twenty seconds, which is the point of the site the first time and a wait the fifth. So there is a second way to travel.
+
+- **The jump** (`src/flight/portalJump.ts`). A ring opens ahead of the plane and the plane gathers speed into it; the screen is covered for half a second; the cover clears on a second ring beside the stop, with the landmark seen through it; and the plane goes through that and sheds its speed along a straight run that ends on the stop's holding circle, already heading round it. It takes three seconds wherever the stop is. None of it is simulated: the whole thing is arithmetic on a plan made once at the start (`planJump`), and `jumpAt(plan, t)` says where the plane is drawn, how far open each ring is and how much of the screen is covered at any moment, so the plane is on rails from the first frame to the last and the flight model is handed it back at the end at the speed and heading it would have had if it had flown there. The rails are planned to clear everything beneath them by 40 m, and the tests run every frame of two hundred jumps over the real map to see that the plane is never drawn in a hillside or a building.
+- **From anywhere.** J (or LT, or the buttons) jumps to the stop picked on the map; from a briefing, the chat or a page in the Sky Deck it jumps to the next stop of the tour; and during a flight on autopilot it skips the rest of that flight. A jump out of a time-warped cruise starts at the pace the city was already going past at, not at the plane's airspeed, and its ring opens larger and further off to suit. The flight is still the default: "Take the tour", "Fly me there" and "Next stop" all fly.
+- **The rings** are one square and one draw call each (`createPortalMaterial` in `src/render/materials.ts`): a rim of blocks chasing round in the stop's colour and cream, sparks thrown off it, and on the near ring a three-armed spiral in dithered tones. They are drawn once at no size when the world loads so that their shader is compiled with the city's and not on the first jump.
+- **The cover** (`src/ui/veilArt.ts`, `src/ui/views/veil.ts`) is a small canvas of hard pixels stretched over the view: a chequered tunnel in the stop's colour that closes in from the middle as the plane enters the ring and clears from the middle at the other end. The plane is moved across the city while it is complete.
+- **Arriving**, by jump or by flight: the stop's beacon flares (its column brightens, two waves run out across the ground from it, the icon doubles for a beat); a card across the free part of the view names the place and the stop, with a pip for each stop of the tour filled in as they are seen; and the panel slides in from its edge with its contents following one after another. A page's headline figures are set large under its title.
+- **Reduced motion**: no rings and no cover. A jump cuts to the stop through black, as a flight does.
 
 ### A living city
 
@@ -256,7 +273,7 @@ One mesh of about ninety coloured boxes (`src/flight/plane.ts`), and one draw ca
 - **Two kinds of quality.** The tier (`high` or `low`) decides what is loaded: the ground texture, and whether small buildings are built. It is picked once per visit from `?quality=`, else a pinned graphics setting, else the device (touch or four cores and under means low). Detail is adjusted while running, on a ladder in `src/shared/detail.ts`: first a shorter draw distance, then coarser 3D pixels. The HUD keeps its size throughout, because only the canvas changes scale.
 - **The governor** (`src/app/governor.ts`) drives that ladder when graphics is Auto. It steps down after about three seconds under 45 fps, tries stepping back up after twelve clean seconds, settles on the lower level if that brings the stutter back, and gives the detail back entirely if lowering it made frames no faster (a 30 Hz power-saving mode, say). `window.__aw.info().detail` shows the level.
 - **Budgets.** At most 60 draw calls and 700,000 triangles in view (today about 52 and 678,000 in the worst of 140 views sampled across the map, looking over Kingsland and Grey Lynn; terrain that lies wholly under the sea is not drawn), a 250 KB gzip ceiling on the title page's JavaScript with no three.js in it, and 3 MB of map data. `npm run check:bundle` and `npm run map:check` enforce the last two.
-- **Reduced motion** (the device preference, or the setting): the title backdrop and the briefing camera hold still, the view does not roll with the bank, and "Fly me there" cuts to the stop instead of time-warping across the city.
+- **Reduced motion** (the device preference, or the setting): the title backdrop and the briefing camera hold still, the view does not roll with the bank, and "Fly me there" and a jump both cut to the stop instead of crossing the city.
 - **Idle.** Under the pause menu the scene is drawn twice and then left alone until something changes.
 - **Touch.** The stick and buttons show only while flying or walking, each action in the approach prompt is its own button, and MENU (top left) opens the pause menu and settings, which have no other way in without a keyboard. The touch layout is driven by `(pointer: coarse)` media queries, so a narrow desktop window does not show it.
 
