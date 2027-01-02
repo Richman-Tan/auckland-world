@@ -807,13 +807,15 @@ html.aw-deep .aw-title { display: none; }
 .aw-arrive.is-on .aw-arrive__pips i.is-here { animation: aw-here 0.5s steps(2) 0.8s 3; }
 
 /* The panel comes in from its edge a beat after the card, its contents arriving as it does (one
-   after another, the heading first), so it is not seen empty. */
+   after another, the heading first), so it is not seen empty. The text starts with the panel and
+   the steps between the parts are short: started later and spaced wider, the panel was most of
+   the way in for a fifth of a second with next to nothing on it. */
 @keyframes aw-panel-in { from { transform: translateX(calc(100% + 28px)); } to { transform: none; } }
 @keyframes aw-sheet-in { from { transform: translateY(calc(100% + 28px)); } to { transform: none; } }
 .aw-briefing.is-arriving, .aw-chat.is-arriving { animation: aw-panel-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1) 0.3s both; }
 .aw-briefing.is-arriving .aw-briefing__head > *, .aw-briefing.is-arriving .aw-briefing__body > *, .aw-briefing.is-arriving .aw-briefing__foot,
 .aw-chat.is-arriving .aw-chat__head, .aw-chat.is-arriving .aw-chat__log, .aw-chat.is-arriving .aw-chat__suggest, .aw-chat.is-arriving .aw-chat__form {
-  animation: aw-rise 0.3s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(0.34s + var(--i, 0) * 45ms);
+  animation: aw-rise 0.26s cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-delay: calc(0.3s + var(--i, 0) * 24ms);
 }
 /* Turning a page: the new one settles in quickly, with no slide. */
 .aw-briefing.is-turning .aw-briefing__head > *, .aw-briefing.is-turning .aw-briefing__body > * {
