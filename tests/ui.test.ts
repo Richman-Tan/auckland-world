@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardinal, angleDelta, edgeArrow, formatDistance, formatDuration, formatEta, formatKm, hudLine, loadingFraction, loadingText, pad3 } from '../src/ui/format';
+import { arrowSitsLow, cardinal, angleDelta, edgeArrow, formatDistance, formatDuration, formatEta, formatKm, hudLineParts, loadingFraction, loadingText, pad3 } from '../src/ui/format';
 import { mapToWorld, radarPoint, worldToMap } from '../src/ui/minimap';
 
 describe('format', () => {
@@ -27,9 +27,10 @@ describe('format', () => {
     expect(formatDuration(Number.NaN)).toBe('0:00');
   });
   it('builds the HUD line', () => {
-    expect(hudLine({ place: 'Ponsonby', headingDeg: 45, target: { label: 'SKY TOWER', distanceM: 1200 } })).toBe('OVER PONSONBY · HDG 045 · SKY TOWER 1.2 KM');
-    expect(hudLine({ place: null, headingDeg: 0, target: null })).toBe('OVER AUCKLAND · HDG 000');
-    expect(hudLine({ place: 'x', headingDeg: 0, target: null, pullUp: true })).toContain('PULL UP');
+    expect(hudLineParts({ place: 'Ponsonby', headingDeg: 45, target: { label: 'SKY TOWER', distanceM: 1200 } })).toEqual(['OVER PONSONBY', 'HDG 045', 'SKY TOWER 1.2 KM']);
+    // The place is first and complete on its own: it is all a phone on its side has room for.
+    expect(hudLineParts({ place: null, headingDeg: 0, target: null })).toEqual(['OVER AUCKLAND', 'HDG 000']);
+    expect(hudLineParts({ place: 'x', headingDeg: 0, target: null, pullUp: true })[0]).toBe('PULL UP');
   });
   it('loading text', () => {
     expect(loadingText(1_500_000, 3_000_000)).toBe('1.5 / 3.0 MB');
@@ -46,6 +47,13 @@ describe('format', () => {
     expect(edgeArrow(0, 1000, 800).y).toBeLessThan(400);
     expect(edgeArrow(90, 1000, 800).x).toBeGreaterThan(500);
     expect(edgeArrow(-90, 1000, 800).x).toBeLessThan(500);
+  });
+  it('knows when the arrow would sit below the middle of the view', () => {
+    // Ahead and to either side it is level with the plane or above it; behind, it is below.
+    for (const deg of [0, 45, -45, 90, -90, 450]) expect(arrowSitsLow(deg)).toBe(false);
+    for (const deg of [100, -100, 135, 180, -180, 225]) expect(arrowSitsLow(deg)).toBe(true);
+    // The same line the arrow's own place is worked out from.
+    for (const deg of [-170, -120, -60, 0, 60, 120, 170]) expect(arrowSitsLow(deg)).toBe(edgeArrow(deg, 800, 400).y > 400 * 0.46 + 400 * 0.036);
   });
 });
 

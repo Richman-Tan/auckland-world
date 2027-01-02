@@ -224,7 +224,7 @@
 .aw-pullup {
   position: absolute; left: 50%; top: 30%; transform: translateX(-50%); background: var(--pohutukawa); color: var(--cream);
   border: calc(var(--u) * 2) solid var(--cream); padding: calc(var(--u) * 2) calc(var(--u) * 8); font-family: var(--display); font-size: 48px; line-height: 1;
-  animation: aw-flash 0.5s steps(2) infinite; letter-spacing: 0.08em;
+  animation: aw-flash 0.5s steps(2) infinite; letter-spacing: 0.08em; white-space: nowrap;
 }
 @keyframes aw-flash { 50% { background: #7d1020; } }
 
@@ -362,10 +362,12 @@
 .aw-briefing__body dt { color: var(--dim); font-family: var(--mono); font-size: 11px; text-transform: uppercase; }
 .aw-briefing__body dd { margin: 0; }
 .aw-briefing__body img { max-width: 100%; height: auto; image-rendering: auto; }
-.aw-briefing__foot { border-top: var(--u) solid var(--line); padding: calc(var(--u) * 3) calc(var(--u) * 4); display: grid; gap: calc(var(--u) * 2); }
+.aw-briefing__foot { border-top: var(--u) solid var(--line); padding: calc(var(--u) * 3) calc(var(--u) * 4); display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 2); }
 .aw-briefing__nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.aw-dots { display: flex; gap: 2px; align-items: center; }
-.aw-dot { appearance: none; background: transparent; border: 0; padding: 0; width: 28px; height: 44px; cursor: pointer; display: grid; place-items: center; }
+/* Six pages of dots and two buttons are wider than a small phone: the dots give way, never the row. */
+.aw-briefing__nav > .aw-btn { flex: none; white-space: nowrap; }
+.aw-dots { display: flex; gap: 2px; align-items: center; min-width: 0; }
+.aw-dot { appearance: none; background: transparent; border: 0; padding: 0; flex: 0 1 28px; min-width: 12px; height: 44px; cursor: pointer; display: grid; place-items: center; }
 .aw-dot::before { content: ''; width: calc(var(--u) * 3); height: calc(var(--u) * 3); border: var(--u) solid var(--cream); background: transparent; }
 .aw-dot[aria-current='step']::before { background: var(--kowhai); border-color: var(--kowhai); }
 .aw-briefing__meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--dim); text-transform: uppercase; }
@@ -491,18 +493,67 @@
   .aw-hud__compass { top: calc(var(--safe-t) + 22px); }
   .aw-hud__ap, .aw-toasts { top: calc(var(--safe-t) + 112px); }
 }
+/* Sideways, the stick has the bottom left corner and the buttons the bottom right (input/touch.css):
+   178px of each at most. The instruments take what is between them. */
 @media (pointer: coarse) and (orientation: landscape) {
-  .aw-hud__deck { left: calc(var(--safe-l) + 190px); right: calc(var(--safe-r) + 120px); transform: none; width: auto; }
+  .aw-hud__deck { left: calc(var(--safe-l) + 190px); right: calc(var(--safe-r) + 190px); transform: none; width: auto; }
   .aw-hud__alt, .aw-hud__alttape { display: none; }
   .aw-hud__deck { grid-template-columns: auto auto minmax(0, 1fr); }
-  .aw-prompt { bottom: calc(var(--safe-b) + 110px); }
-  /* clear of the instruments, which are taller here than the prompt's place allows for */
-  .aw-coach { bottom: calc(var(--safe-b) + 124px); }
-  /* A phone on its side has no room between the plane and the instruments for a strip that stays
-     up for a whole flight: it goes under the compass, between the stick's side and the buttons'. */
+  /* the line is shorter for it: the heading goes, which the compass gives anyway */
+  .aw-hud__hdg { display: none; }
+  /* clear of the instruments, which are taller here than the usual place allows for */
+  .aw-prompt, .aw-coach { bottom: calc(var(--safe-b) + 124px); }
+  /* No room between the plane and the instruments for a strip that stays up for a whole flight:
+     it goes under the compass, between the stick's side and the buttons'. */
   .aw-transit { top: calc(var(--safe-t) + 70px); bottom: auto; left: calc(var(--safe-l) + 190px); right: calc(var(--safe-r) + 190px); }
   .aw-transit__togo { display: none; }
-  .aw-toasts { top: calc(var(--safe-t) + 44px); }
+  /* under the compass, which a wide toast would otherwise run into */
+  .aw-toasts { top: calc(var(--safe-t) + 74px); }
+}
+/* A phone on its side has the width but not the height, and a line above the instruments lands on
+   the plane, the stick and BOOST. So everything the HUD says keeps to the column between the two
+   corners: the instruments at its foot, made small, and at its head, under the compass, whichever
+   one thing is being said (the coach's line, the prompt at a beacon, the autopilot's strip or the
+   jump's chip: never two at once). */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  /* not under MENU, which has the top left corner */
+  .aw-hud__compass { width: min(480px, calc(100vw - 2 * (var(--safe-l) + 84px))); }
+  .aw-hud__speed { width: 104px; }
+  .aw-hud__radar { width: 72px; height: 72px; }
+  .aw-hud__num { font-size: 28px; }
+  /* The compass just above gives the heading and the stop: the line keeps the place, on as many rows as it needs. */
+  .aw-hud__more { display: none; }
+  .aw-hud__mid { grid-column: auto; grid-row: auto; }
+  .aw-hud__line { white-space: normal; text-wrap: balance; }
+  .aw-prompt, .aw-coach {
+    top: calc(var(--safe-t) + 70px); bottom: auto; left: calc(var(--safe-l) + 190px); right: calc(var(--safe-r) + 190px);
+    transform: none; margin-inline: auto; width: fit-content; max-width: none;
+  }
+  .aw-hud__ap { top: calc(var(--safe-t) + 70px); }
+  /* `translate`: the line is no longer centred by a transform for the usual entrance to keep */
+  .aw-coach { animation-name: aw-transit-in; padding: calc(var(--u) * 2) calc(var(--u) * 4) calc(var(--u) * 2) calc(var(--u) * 3); gap: calc(var(--u) * 3); text-wrap: balance; }
+  /* Two things to do at one stop share a row, their words on two rows where they must, so the
+     prompt never grows down onto the plane. */
+  .aw-prompt { display: grid; justify-content: center; align-items: stretch; padding: calc(var(--u) * 2); gap: calc(var(--u) * 2); }
+  .aw-prompt[data-acts='2'] { grid-template-columns: repeat(2, auto); }
+  .aw-prompt__where { grid-column: 1 / -1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aw-ui .aw-prompt__act { padding: calc(var(--u) * 2) calc(var(--u) * 3); line-height: 1.2; }
+  /* The warning is the one thing that may interrupt: it takes the place from whatever had it. */
+  .aw-pullup { top: calc(var(--safe-t) + 70px); font-size: 40px; }
+  .aw-pullup:not([hidden]) ~ .aw-prompt, .aw-pullup:not([hidden]) ~ .aw-coach, .aw-pullup:not([hidden]) ~ .aw-transit { display: none; }
+  /* what is said in passing goes above the buttons, in their column */
+  .aw-toasts { max-width: 166px; }
+}
+/* The smallest phones: the compass's label, right above, already names the stop. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 340px) {
+  .aw-prompt__where { display: none; }
+}
+/* Narrower still: the place gets a row of its own above the two instruments, and the speed what the radar leaves. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
+  .aw-hud__deck { grid-template-columns: minmax(0, 1fr) auto; }
+  .aw-hud__mid { grid-column: 1 / -1; grid-row: 1; }
+  .aw-hud__line { white-space: nowrap; }
+  .aw-hud__speed { width: auto; min-width: 0; }
 }
 @media (pointer: coarse) and (orientation: portrait) {
   .aw-hud__deck { bottom: calc(var(--safe-b) + 190px); }
@@ -612,11 +663,22 @@ html[data-motion='reduced'] .aw-ui *, html[data-motion='reduced'] .aw-ui *::befo
 @media (pointer: coarse) { .aw-ui .aw-hud__sound { display: none; } }
 
 /* ------------------------------------------------------ phones: room to read */
-/* The bottom sheet is short. Keep its footer to the paging row until the last page, where "next
-   stop" belongs anyway, and drop key hints nobody can press. */
-@media (max-width: 760px) {
-  .aw-briefing:not([data-last='true']) .aw-briefing__onward { display: none; }
+/* The heading and the text are one block (briefing.ts). Docked at the side it is not a box at all:
+   the heading stays put and the text scrolls beneath it, as ever. */
+.aw-briefing__scroll { display: contents; }
+.aw-briefing__all--end { display: none; }
+/* A phone's sheet is short, and so is the panel beside the view on one held sideways. There the
+   heading scrolls away with the text, so the text has the whole of it once reading starts, and
+   the footer is the buttons alone: the pages, and "next stop" on every one of them (it used to
+   wait for the last page, five taps into the first stop). The link to the plain page moves to the
+   end of the text. */
+@media (max-width: 760px), (max-height: 480px) {
+  .aw-briefing__scroll { display: block; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .aw-briefing__body { flex: none; overflow: visible; }
+  .aw-briefing__meta { display: none; }
+  .aw-briefing__all--end { display: block; width: fit-content; margin: 0 calc(var(--u) * 4) calc(var(--u) * 3); padding: calc(var(--u) * 2) 0; }
 }
+/* Key hints nobody can press. */
 @media (pointer: coarse) {
   .aw-briefing__action .aw-kbd, .aw-briefing__onward .aw-kbd, .aw-nav__actions .aw-kbd { display: none; }
 }

@@ -45,17 +45,21 @@ export function loadingText(loaded: number, total: number): string {
   return total > 0 ? `${formatMb(loaded)} / ${formatMb(total)} MB` : `${formatMb(loaded)} MB`;
 }
 
-/** Main HUD line, e.g. "OVER PONSONBY · HDG 045 · SKY TOWER 1.2 KM". */
-export function hudLine(t: {
+/**
+ * The main HUD line in its parts, shown joined by dots ("OVER PONSONBY · HDG 045 · SKY TOWER
+ * 1.2 KM"): where the plane is, its heading, and the stop it is making for. The place comes first
+ * and stands on its own: where there is no room for the rest, the compass gives the other two.
+ */
+export function hudLineParts(t: {
   place: string | null;
   headingDeg: number;
   target: { label: string; distanceM: number } | null;
   pullUp?: boolean;
-}): string {
-  if (t.pullUp) return 'PULL UP · PULL UP';
+}): string[] {
+  if (t.pullUp) return ['PULL UP', 'PULL UP'];
   const parts = [`OVER ${(t.place ?? 'AUCKLAND').toUpperCase()}`, `HDG ${pad3(t.headingDeg)}`];
   if (t.target) parts.push(`${t.target.label} ${formatDistance(t.target.distanceM)}`);
-  return parts.join(' · ');
+  return parts;
 }
 
 /** Cardinal label for a compass bearing that is a multiple of 45, else null. */
@@ -76,6 +80,15 @@ export function edgeArrow(relativeDeg: number, w: number, h: number): { x: numbe
   const rx = w * 0.4;
   const ry = h * 0.36;
   return { x: w / 2 + Math.sin(a) * rx, y: h * 0.46 - Math.cos(a) * ry, rotDeg: relativeDeg };
+}
+
+/**
+ * Whether an off-screen arrow for this bearing would sit below the middle of the view (see
+ * edgeArrow). On a phone held sideways that is where the stick, the instruments and the buttons
+ * are, so the arrow is left out there and the compass marks the way back.
+ */
+export function arrowSitsLow(relativeDeg: number): boolean {
+  return Math.cos((relativeDeg * Math.PI) / 180) < -0.1;
 }
 
 /** The plain page's anchor for a stop, or for one of its pages. */

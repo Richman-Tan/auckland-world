@@ -2,7 +2,7 @@
 import type { AppEvent, CoachView, PromptInfo, SteerKeys, Telemetry, UiWorld } from '../../app/contracts';
 import type { SettingsStore } from '../../app/settings';
 import { h, setHidden, setText } from '../dom';
-import { edgeArrow, formatDistance, formatEta, hudLine } from '../format';
+import { arrowSitsLow, edgeArrow, formatDistance, formatEta, hudLineParts } from '../format';
 import { drawRadar } from '../minimap';
 import { COMPASS_H, COMPASS_W, drawCompass } from './compass';
 
@@ -33,6 +33,8 @@ export interface Hud {
 
 export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsStore, now: () => number = () => performance.now()): Hud {
   let px = 3;
+  /** A phone held sideways: the same test as the layout for one in ui.css. */
+  const sideways = matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 520px)');
   let world: UiWorld | null = null;
   let minimap: HTMLImageElement | null = null;
   let active = false;
@@ -198,9 +200,11 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
     }
 
     const tgt = t.target;
-    const text = hudLine({ place: t.place, headingDeg: t.headingDeg, target: tgt, pullUp: t.pullUp });
-    if (changed('line', text)) {
-      setText(line, text);
+    // The place, then the heading and the stop in spans of their own: a touch screen on its side is
+    // short of room for them, and drops the heading or both (ui.css). The compass shows them too.
+    const [place = '', ...more] = hudLineParts({ place: t.place, headingDeg: t.headingDeg, target: tgt, pullUp: t.pullUp });
+    if (changed('line', [place, ...more].join('|'))) {
+      line.replaceChildren(h('span', { text: place }), ...more.map((m, i) => h('span', { class: i === 0 ? 'aw-hud__more aw-hud__hdg' : 'aw-hud__more', text: ` · ${m}` })));
       line.dataset.warn = String(t.pullUp);
     }
 
@@ -234,7 +238,9 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
       }
     }
 
-    const showArrow = !!tgt && !tgt.onScreen;
+    // A phone on its side has nothing below the middle of the view but the stick, the instruments
+    // and the buttons: an arrow that would sit among them is left out, and the compass marks the way.
+    const showArrow = !!tgt && !tgt.onScreen && !(sideways.matches && arrowSitsLow(tgt.relativeDeg));
     setHidden(arrow, !showArrow);
     if (tgt && showArrow) {
       const w = el.clientWidth || window.innerWidth;
@@ -264,6 +270,8 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
         return;
       }
       prompt.replaceChildren(h('span', { class: 'aw-prompt__where', text: `${p.place} · ${p.label}` }));
+      // How many things there are to do here: where the prompt is short of room, they share a row (ui.css).
+      prompt.dataset.acts = String(p.actions.length);
       for (const a of p.actions) {
         const b = h('button', { class: 'aw-prompt__act', type: 'button' }, h('b', { class: 'aw-prompt__key', text: `[${a.key}]` }), document.createTextNode(` ${a.label}`));
         b.addEventListener('click', () => dispatch(a.action === 'interact' ? { type: 'ENTER_ROOM', stop: p.stop } : { type: 'OPEN_BRIEFING', stop: p.stop }));

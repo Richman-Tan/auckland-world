@@ -45,6 +45,8 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
   const dots = h('div', { class: 'aw-dots' });
   const status = h('p', { class: 'aw-sr', 'aria-live': 'polite' });
   const all = h('a', { class: 'aw-link aw-briefing__all', text: 'Read everything as a page' });
+  // The same link at the end of the text, for a phone: its footer is kept to the buttons (ui.css).
+  const allEnd = h('a', { class: 'aw-link aw-briefing__all aw-briefing__all--end', text: 'Read everything as a page' });
   const hintEl = h('span', { class: 'aw-briefing__hint', text: '← → to page · Esc to close' });
   // Optional action under the pages, e.g. "Visit the Sky Deck" at a stop with a room.
   const action = h('button', { class: 'aw-btn aw-btn--primary aw-briefing__action', type: 'button', hidden: true });
@@ -53,21 +55,25 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
   // Where to go after this stop: the next one not yet seen (the tour), or the chat once all are.
   const onward = createOnwardRow('aw-briefing__onward', { go: 'N', jump: 'J' });
 
+  const paging = h('div', { class: 'aw-briefing__nav' }, back, dots, next);
   const foot = h(
     'div',
     { class: 'aw-briefing__foot' },
     action,
-    h('div', { class: 'aw-briefing__nav' }, back, dots, next),
+    paging,
     onward.el,
     h('div', { class: 'aw-briefing__meta' }, all, hintEl),
     status,
   );
+  // The heading and the text. Docked at the side the heading stays put and the text scrolls under
+  // it; on a phone the two scroll as one, so the text has the whole sheet once reading starts and
+  // the footer can keep "next stop" on every page (ui.css).
+  const scroll = h('div', { class: 'aw-briefing__scroll' }, h('div', { class: 'aw-briefing__head' }, title, sub, period, stats), body, allEnd);
   const el = h(
     'section',
     { class: 'aw-briefing aw-panel', hidden: true, role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'aw-briefing-h', tabindex: -1 },
     h('div', { class: 'aw-briefing__top' }, h('div', { class: 'aw-briefing__where' }, icon.el, kicker), h('div', { class: 'aw-briefing__tools' }, copy, x)),
-    h('div', { class: 'aw-briefing__head' }, title, sub, period, stats),
-    body,
+    scroll,
     foot,
   );
 
@@ -106,7 +112,7 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
       stats.replaceChildren(...(page.stats ?? []).map((st) => h('div', {}, h('dt', { text: st.label }), h('dd', { text: st.value }))));
       stats.hidden = !page.stats?.length;
       body.innerHTML = blocksHtml(page.blocks, { newTab: true });
-      body.scrollTop = 0;
+      body.scrollTop = scroll.scrollTop = 0;
       dots.replaceChildren(
         ...stop.briefing.map((p, i) => {
           const d = h('button', { class: 'aw-dot', type: 'button', 'aria-label': `Page ${i + 1} of ${n}: ${p.title}` });
@@ -115,12 +121,13 @@ export function createBriefingView(content: SiteContent, dispatch: (e: AppEvent)
           return d;
         }),
       );
-      dots.hidden = n < 2;
+      // A stop with one page has nothing to turn: no row of two buttons that do nothing.
+      paging.hidden = n < 2;
       back.setAttribute('aria-disabled', String(idx <= 0));
       next.setAttribute('aria-disabled', String(idx >= n - 1));
-      // On a phone the sheet is short, so "next stop" waits until the last page (see ui.css).
-      el.dataset.last = String(idx >= n - 1);
-      all.setAttribute('href', stopHash(stopId, idx > 0 ? page.id : undefined));
+      const href = stopHash(stopId, idx > 0 ? page.id : undefined);
+      all.setAttribute('href', href);
+      allEnd.setAttribute('href', href);
       setText(status, `Page ${idx + 1} of ${n}: ${page.title}`);
     },
     reset(): void {

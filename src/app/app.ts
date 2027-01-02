@@ -537,7 +537,8 @@ export function startApp(): void {
         else if (action === 'back') dispatch({ type: 'BACK' });
         else if (action === 'briefing') {
           if (proximityCurrent) dispatch({ type: 'OPEN_BRIEFING', stop: proximityCurrent });
-          else ui.toast('Fly to a beacon first. Tab opens the map.');
+          // READ, pressed nowhere near a stop. A touch screen has no Tab: its map is the button beside READ.
+          else ui.toast(touchScreen ? 'Fly to a beacon first. MAP shows where they are.' : 'Fly to a beacon first. Tab opens the map.');
         } else if (hot) {
           dispatch({ type: 'OPEN_NAV' });
           dispatch({ type: 'NAV_SELECT', stop: hot });
