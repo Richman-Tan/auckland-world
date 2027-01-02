@@ -32,6 +32,7 @@ import type {
   UiApi,
   WorldScene,
 } from './contracts';
+import { COACH_STEPS, COACH_STEPS_TOUCH, createCoach } from './coach';
 import { NO_CONTROLS } from './contracts';
 import { type AppEvent, type AppState, simulationRunning, transition } from './fsm';
 import { createGovernor } from './governor';
@@ -174,6 +175,41 @@ export function startApp(): void {
   const progress = createProgress(TOUR_ORDER, storage);
   ui.setProgress(progress);
 
+  /** What a first-time visitor is told in free flight, a line at a time (coach.ts). */
+  const touchScreen = matchMedia('(pointer: coarse)').matches;
+  const coach = createCoach(storage, touchScreen ? COACH_STEPS_TOUCH : COACH_STEPS);
+  let coachShown = '';
+  let coachKeys = '';
+  function tickCoach(dt: number) {
+    if (coach.finished) {
+      if (coachShown) ui.setCoach(null);
+      coachShown = '';
+      return;
+    }
+    // Free flight with nothing else asking for attention: the prompt at a beacon comes first.
+    const free = state.kind === 'flying' && !proximityCurrent && revealedAt !== null;
+    const c = free && input ? input.controls() : NO_CONTROLS;
+    const target = progress.next(null);
+    const line = coach.tick(dt, { free, steering: Math.max(Math.abs(c.turn), Math.abs(c.pitch)), jumpTarget: target !== null });
+    const key = line ? `${line.step}|${line.done}|${line.step === 'jump' ? target : ''}` : '';
+    if (key !== coachShown) {
+      coachShown = key;
+      coachKeys = '';
+      const stop = line?.step === 'jump' ? content.stops.find((st) => st.id === target) : undefined;
+      ui.setCoach(line ? { ...line, touch: touchScreen, target: stop ? { stop: stop.id, label: stop.label, first: progress.visited.size === 0 } : undefined } : null);
+    }
+    if (line?.step === 'steer' && !touchScreen) {
+      // Light the keys being held. W puts the nose down, unless the visitor has turned that round.
+      const nose = settings.get().invertPitch ? -c.pitch : c.pitch;
+      const keys = { up: nose < -0.2, left: c.turn < -0.2, down: nose > 0.2, right: c.turn > 0.2 };
+      const k = `${keys.up}${keys.left}${keys.down}${keys.right}`;
+      if (k !== coachKeys) {
+        coachKeys = k;
+        ui.setCoachKeys(keys);
+      }
+    }
+  }
+
   /* ------------------------------------------------------------------ motion */
 
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -281,6 +317,10 @@ export function startApp(): void {
       else if (next.kind === 'briefing' && prev.kind === 'briefing' && next.stop === prev.stop && next.page !== prev.page) sound.cue('page');
       else if (next.kind === 'room' && prev.kind === 'room' && next.panel !== prev.panel && next.panel !== null) sound.cue('page');
     }
+
+    // The coach need not mention what the visitor has found for themselves.
+    if (next.kind === 'nav' && prev.kind !== 'nav') coach.did('map');
+    else if (next.kind === 'portal' && prev.kind !== 'portal') coach.did('jump');
 
     // Opening a stop in any form (briefing, chat, room) counts as having seen it.
     if ((next.kind === 'briefing' || next.kind === 'chat' || next.kind === 'room') && progress.visit(next.stop)) ui.setProgress(progress);
@@ -489,7 +529,10 @@ export function startApp(): void {
         else if (action === 'jump') {
           // Straight to the stop picked on the map earlier; with none picked, the map opens on the
           // next stop not yet seen, and a second press goes.
+          // While the coach's line is offering a jump to a stop by name, J is that jump.
+          const offered = coach.line?.step === 'jump' ? progress.next(null) : null;
           if (navSelected) dispatch({ type: 'PORTAL', stop: navSelected });
+          else if (offered) dispatch({ type: 'PORTAL', stop: offered });
           else {
             dispatch({ type: 'OPEN_NAV' });
             dispatch({ type: 'NAV_SELECT', stop: suggestedStop() });
@@ -859,6 +902,7 @@ export function startApp(): void {
     }
     const time = now / 1000;
     toastCooldown = Math.max(0, toastCooldown - dt);
+    tickCoach(dt);
     let warp = 1;
 
     const inRoom = roomView(state);

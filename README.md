@@ -14,6 +14,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 ## What you can do
 
 - **Fly.** A small flight model with boost, a chase camera, a cockpit HUD with radar and compass, and collisions with every building, the Sky Tower and the Harbour Bridge.
+- **Be shown how, once.** The first time you fly, three lines come up one at a time above the instruments: the keys that steer, the key for the map, and the key that jumps to the first stop. Each goes when you have done what it says.
 - **Take the tour.** One button flies you to each of the five stops in turn on autopilot. Stops you have seen are remembered and ticked off.
 - **Or jump.** Press J and a ring opens ahead of the plane in the stop's colour, with the stop itself in view through it; fly in, and two and a half seconds after the key you are there. From the map, from any briefing, or in the middle of a flight to skip the rest of it.
 - **Read.** Each stop opens a paged briefing beside its landmark. Every stop, page and room has its own link, and the browser's Back button works.
@@ -66,7 +67,7 @@ Concept inspired by [dvlan.dev](https://dvlan.dev). All code, art and copy here 
 | Back | Esc | B | Buttons |
 | Pause menu and settings | Esc while flying | Start | MENU |
 
-The settings (graphics, time of day, sound, pitch direction, reduced motion) are in the pause menu.
+The settings (graphics, time of day, sound, pitch direction, reduced motion) are in the pause menu. H shows the keys in flight, and a first-time visitor is shown the three that matter without asking (see the coach, below).
 
 ## Links and parameters
 
@@ -116,7 +117,7 @@ Set `ANTHROPIC_API_KEY` in the Vercel project for the AI chat; without it the ch
 
 ### Layout
 
-- `src/app/` state machine, contracts, stop placement, routing, progress, settings, the frame-rate governor and the app loop (`app.ts`)
+- `src/app/` state machine, contracts, stop placement, routing, progress, the first-visit coach, settings, the frame-rate governor and the app loop (`app.ts`)
 - `src/world/`, `src/render/` map loading, worker extrusion, low-res renderer, terrain, water, landmarks, beacons, ambient traffic
 - `src/audio/` the synthesised sound, loaded on demand
 - `src/flight/`, `src/input/` flight model, autopilot, the jump (`portalJump.ts` plans it, `portal.ts` draws its rings), orbit, proximity, chase camera, plane, keyboard, mouse, touch and gamepad
@@ -152,6 +153,7 @@ Beside the place name the title shows the time in Auckland and the part of the d
 - **Tour.** "Take the tour" on the title screen loads the world and flies to the first stop on autopilot. Every briefing and the chat then offer "Next stop" (N in a briefing), which flies to the next stop not yet seen, in `TOUR_ORDER` (`src/app/progress.ts`), ending at the chat.
 - **Pacing** (`src/app/pacing.ts`). The flight is simulated in fixed ticks of a sixtieth of a second and drawn whenever the screen asks, so each frame draws the plane part way between the last two ticks. The autopilot shortens a crossing by running time faster (from three times up to ten, in proportion to the distance left), and the blend runs across the whole of a warped tick: without that the plane stood still on every frame that no tick fell in and jumped on the next, which was a stutter on more than a quarter of the frames. The warp builds and eases by a share of itself each second instead of changing gear, a part-warp is cut into equal steps, and the autopilot does not use the boost (its reserve gives a second in four, which sped up is the plane surging twice a second). Tests fly it at 50, 60, 120 and 144 Hz, on time and not.
 - **Progress.** Opening a stop's briefing, chat or room marks it seen. The set is kept in `localStorage` (`aw:progress:v1`) and shown as ticks on the title and the destinations map; the site works the same with storage blocked.
+- **The coach** (`src/app/coach.ts`). "Fly over Auckland" is the first button on the title screen, and a review by use found that whoever pressed it saw a plane, a city and no word about the keys, the map or the jump until they happened on a beacon: 20 to 37 seconds to the first thing to read. Now three lines come up in free flight, one at a time, in the place the prompt at a beacon takes and never with it: W A S D drawn as keys, which light as they are held; Tab for the map; and J, "jump straight to the first stop", naming it. A line goes when the visitor has done what it says (a second of steering; the map opened; a jump), marked done for a moment, and only then does the next come. One that is ignored gives up after 14 seconds on screen (24 for steering), and the clock only runs in free flight, so a briefing or a flight on autopilot does not use it up. Whoever is already steering when they take off is never told how, and a stop reached some other way is not offered again. The map and jump lines are buttons as well, and while the jump line is up J is that jump, in one press (otherwise J opens the map on the next stop, and a second press goes). On a touch screen there are two lines, in its own words: the stick, and the MAP button, whose map offers the jump. What has been said is kept in `localStorage` (`aw:coach:v1`), so it is said once per visitor; with storage blocked it is said once per visit. The logic is a pure module with its own tests; the HUD only draws what it is handed.
 - **Links.** The address follows what is open (`src/app/route.ts`). Moving to another stop adds a history entry and a page turn rewrites the current one, so the browser's Back and Forward walk the visit a stop at a time (cutting to the stop rather than flying). "Copy link" in a briefing copies the address, and without WebGL the same link leads to that spot on `/page/`.
 
 ### The jump, and arriving

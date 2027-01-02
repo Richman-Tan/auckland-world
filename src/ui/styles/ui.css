@@ -164,6 +164,53 @@
 }
 @keyframes aw-pulse { 50% { border-color: var(--cream); } }
 
+/* The coach's line for a first-time visitor (app/coach.ts): one thing at a time, in the place the
+   prompt at a beacon takes, and never with it. No box round it: a bar down its left side, the key
+   drawn as a key, and a pip for each line there is. */
+.aw-coach {
+  position: absolute; left: 50%; bottom: calc(var(--safe-b) + 152px); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 24px);
+  display: flex; align-items: center; gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 3) calc(var(--u) * 5) calc(var(--u) * 3) calc(var(--u) * 4);
+  background: var(--panel); border-left: calc(var(--u) * 2) solid var(--kowhai); color: var(--cream);
+  text-transform: uppercase; letter-spacing: 0.06em; font-size: 13px;
+  animation: aw-coach-in .3s steps(4);
+}
+@keyframes aw-coach-in { from { opacity: 0; transform: translateX(-50%) translateY(9px); } }
+.aw-coach[data-done='true'] { border-left-color: var(--harbour); }
+/* The prompt at a beacon has the place to itself from the frame it appears (the coach hears of it a frame later). */
+.aw-prompt:not([hidden]) ~ .aw-coach { display: none; }
+.aw-ui .aw-coach__act {
+  appearance: none; background: transparent; border: 0; padding: 0; min-height: 30px; cursor: pointer;
+  display: flex; align-items: center; gap: calc(var(--u) * 4); text-align: left; text-transform: inherit; letter-spacing: inherit;
+}
+.aw-ui .aw-coach__act:hover .aw-key { background: var(--kowhai); color: var(--ink); }
+.aw-key {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 26px; height: 24px; padding: 0 7px;
+  border: var(--u) solid var(--cream); border-bottom-width: calc(var(--u) * 2); background: rgba(11, 28, 32, 0.92); color: var(--cream);
+  font: inherit; font-size: 12px; letter-spacing: 0.04em;
+}
+.aw-coach__act .aw-key { border-color: var(--kowhai); color: var(--kowhai); }
+/* A key being held is lit and pressed in; once the line is done they all are. */
+.aw-key[data-on='true'], .aw-coach[data-done='true'] .aw-key { background: var(--kowhai); border-color: var(--kowhai); color: var(--ink); }
+.aw-key[data-on='true'] { border-bottom-width: var(--u); margin-top: var(--u); }
+.aw-coach[data-done='true'] .aw-key { background: var(--harbour); border-color: var(--harbour); }
+.aw-coach__wasd { display: grid; grid-template-columns: repeat(3, auto); gap: 3px; align-items: end; }
+.aw-coach__wasd .aw-key:first-child { grid-column: 2; }
+.aw-coach__wasd .aw-key:nth-child(2) { grid-column: 1; }
+.aw-coach__wasd .aw-key { height: 25px; }
+/* The touch stick, drawn small: a ring and its thumb. */
+.aw-coach__stick { flex: none; width: 24px; height: 24px; border: var(--u) solid var(--cream); border-radius: 50%; position: relative; }
+.aw-coach__stick::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -6px 0 0 -1px; border-radius: 50%; background: var(--kowhai); }
+.aw-coach__pips { display: flex; gap: 4px; margin-left: calc(var(--u) * 1); }
+.aw-coach__pips i { width: 6px; height: 6px; background: rgba(244, 236, 216, 0.28); }
+.aw-coach__pips i.on { background: var(--kowhai); }
+.aw-coach[data-done='true'] .aw-coach__pips i.on { background: var(--harbour); }
+@media (pointer: coarse) {
+  .aw-coach { max-width: min(430px, calc(100vw - 24px)); }
+  .aw-ui .aw-coach__act { min-height: 44px; }
+}
+
 .aw-arrow {
   position: absolute; left: 0; top: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px;
   text-transform: uppercase; transform: translate(-50%, -50%);
@@ -399,7 +446,7 @@
   .aw-portrait { width: 54px; height: 60px; }
   .aw-chat__name { font-size: 30px; }
   .aw-chat__meta .aw-briefing__all { display: none; }
-  .aw-prompt { bottom: calc(var(--safe-b) + 250px); }
+  .aw-prompt, .aw-coach { bottom: calc(var(--safe-b) + 250px); }
   .aw-warp { top: 16%; }
   .aw-warp__tape { grid-template-columns: auto 1fr; }
   .aw-warp__eta { grid-column: 1 / -1; text-align: left; display: flex; gap: 8px; align-items: baseline; }
@@ -420,12 +467,14 @@
   .aw-hud__alt, .aw-hud__alttape { display: none; }
   .aw-hud__deck { grid-template-columns: auto auto minmax(0, 1fr); }
   .aw-prompt { bottom: calc(var(--safe-b) + 110px); }
+  /* clear of the instruments, which are taller here than the prompt's place allows for */
+  .aw-coach { bottom: calc(var(--safe-b) + 124px); }
   .aw-toasts { top: calc(var(--safe-t) + 44px); }
 }
 @media (pointer: coarse) and (orientation: portrait) {
   .aw-hud__deck { bottom: calc(var(--safe-b) + 190px); }
   /* above the HUD panel, which itself sits above the stick and buttons */
-  .aw-prompt { bottom: calc(var(--safe-b) + 310px); }
+  .aw-prompt, .aw-coach { bottom: calc(var(--safe-b) + 310px); }
   .aw-hud__alt, .aw-hud__alttape { display: none; }
   .aw-hud__deck { grid-template-columns: auto minmax(0, 1fr) auto; }
 }

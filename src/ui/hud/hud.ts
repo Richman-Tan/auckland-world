@@ -1,5 +1,5 @@
 /** The flight HUD: compass, bottom deck, prompt, off-screen arrow, pull-up warning, toasts. */
-import type { AppEvent, PromptInfo, Telemetry, UiWorld } from '../../app/contracts';
+import type { AppEvent, CoachView, PromptInfo, SteerKeys, Telemetry, UiWorld } from '../../app/contracts';
 import type { SettingsStore } from '../../app/settings';
 import { h, setHidden, setText } from '../dom';
 import { edgeArrow, formatDistance, hudLine } from '../format';
@@ -16,6 +16,9 @@ export interface Hud {
   update(t: Telemetry): void;
   setWorld(world: UiWorld, minimap: HTMLImageElement | null): void;
   setPrompt(p: PromptInfo | null): void;
+  /** The coach's line for a first-time visitor (null hides it). */
+  setCoach(view: CoachView | null): void;
+  setCoachKeys(keys: SteerKeys): void;
   toast(text: string, kind?: 'info' | 'warn'): void;
   setActive(active: boolean): void;
   setAutopilotLabel(text: string | null): void;
@@ -86,6 +89,37 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
   skipBtn.addEventListener('click', () => dispatch({ type: 'PORTAL' }));
   const skip = h('div', { class: 'aw-prompt aw-hud__skip', role: 'group', hidden: true }, skipWhere, skipBtn);
 
+  // The coach's line (app/coach.ts): one thing at a time for a first-time visitor, where the prompt
+  // at a beacon goes and never at the same time as it. The map and jump lines are buttons too, so
+  // a click or a tap does what the line says.
+  const coach = h('div', { class: 'aw-coach', role: 'status', 'aria-live': 'polite', hidden: true });
+  let coachBuilt = '';
+  let coachCaps: Partial<Record<keyof SteerKeys, HTMLElement>> = {};
+  const cap = (text: string) => h('kbd', { class: 'aw-key', text });
+  function buildCoach(v: CoachView): void {
+    coachCaps = {};
+    const pips = h('span', { class: 'aw-coach__pips', 'aria-hidden': 'true' });
+    for (let i = 0; i < v.count; i++) pips.append(h('i', i <= v.index ? { class: 'on' } : {}));
+    if (v.step === 'steer') {
+      if (v.touch) {
+        coach.replaceChildren(h('i', { class: 'aw-coach__stick', 'aria-hidden': 'true' }), h('span', { text: 'Drag the stick · steer the plane' }), pips);
+      } else {
+        const keys = { up: cap('W'), left: cap('A'), down: cap('S'), right: cap('D') };
+        coachCaps = keys;
+        coach.replaceChildren(h('span', { class: 'aw-coach__wasd', 'aria-hidden': 'true' }, keys.up, keys.left, keys.down, keys.right), h('span', { text: 'or the arrows · steer the plane' }), pips);
+      }
+      coach.setAttribute('aria-label', v.touch ? 'Drag the stick to steer the plane.' : 'W, A, S and D, or the arrow keys, steer the plane.');
+      return;
+    }
+    const jump = v.step === 'jump';
+    const text = jump ? `Jump straight to the ${v.target?.first ? 'first' : 'next'} stop · ${v.target?.label ?? ''}` : v.touch ? 'Choose where to go' : 'The map · choose where to go';
+    const act = h('button', { class: 'aw-coach__act', type: 'button' }, cap(jump ? 'J' : v.touch ? 'Map' : 'Tab'), h('span', { text }));
+    const stop = v.target?.stop;
+    act.addEventListener('click', () => dispatch(jump && stop ? { type: 'PORTAL', stop } : { type: 'OPEN_NAV' }));
+    coach.replaceChildren(act, pips);
+    coach.setAttribute('aria-label', jump ? `J: jump straight to ${v.target?.label ?? 'the next stop'}.` : v.touch ? 'The MAP button: choose where to go.' : 'Tab: the map, to choose where to go.');
+  }
+
   // Sound is off until asked for; this is the quick way to it (the pause menu has the same switch).
   const soundBtn = settings ? h('button', { class: 'aw-hud__sound', type: 'button' }) : null;
   if (settings && soundBtn) {
@@ -99,7 +133,7 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
     paint();
   }
 
-  const el = h('div', { class: 'aw-hud', hidden: true }, compassWrap, apChip, deck, pullUp, arrow, prompt, skip, toasts, soundBtn);
+  const el = h('div', { class: 'aw-hud', hidden: true }, compassWrap, apChip, deck, pullUp, arrow, prompt, coach, skip, toasts, soundBtn);
 
 
   const cctx = compass.getContext('2d');
@@ -193,6 +227,27 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
       }
       prompt.setAttribute('aria-label', `${p.label} at ${p.place}. ${p.actions.map((a) => `${a.key}: ${a.label}`).join('. ')}`);
       setHidden(prompt, false);
+    },
+    setCoach(v) {
+      if (!v) {
+        setHidden(coach, true);
+        coachBuilt = '';
+        return;
+      }
+      const key = `${v.step}|${v.index}|${v.count}|${v.touch}|${v.target?.stop ?? ''}|${v.target?.first ?? ''}`;
+      if (key !== coachBuilt) {
+        coachBuilt = key;
+        buildCoach(v);
+      }
+      coach.dataset.step = v.step;
+      coach.dataset.done = String(v.done);
+      setHidden(coach, false);
+    },
+    setCoachKeys(keys) {
+      for (const k of ['up', 'left', 'down', 'right'] as const) {
+        const c = coachCaps[k];
+        if (c && c.dataset.on !== String(keys[k])) c.dataset.on = String(keys[k]);
+      }
     },
     toast(text, kind = 'info') {
       const t = h('div', { class: 'aw-toast', 'data-kind': kind, text });

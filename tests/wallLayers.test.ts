@@ -77,7 +77,7 @@ describe('wallLayers', () => {
     expect(LAYER_STEP).toBeGreaterThan(SAME_WALL);
   });
 
-  it('on the real map: a hundred or so buildings, a few layers, quickly', () => {
+  it('on the real map: a hundred or so buildings, a few layers, and no comparing every wall with every other', () => {
     const data = decodeBuildings(new Uint8Array(gunzipSync(readFileSync('public/map/buildings.bin.gz'))));
     const t0 = performance.now();
     const layers = wallLayers(data);
@@ -88,7 +88,9 @@ describe('wallLayers', () => {
     expect(raised).toBeGreaterThan(40);
     expect(raised).toBeLessThan(data.count * 0.03);
     expect(top).toBeLessThan(LAYER_MAX);
-    expect(ms).toBeLessThan(1500);
+    // About 60 ms alone. The bound is loose because the whole suite runs at once (it has taken 1.5 s
+    // then); comparing every wall with every other, which is what it guards against, would take minutes.
+    expect(ms).toBeLessThan(15_000);
     console.log(`wallLayers: ${raised} of ${data.count} buildings raised, highest layer ${top}, ${ms.toFixed(0)} ms`);
   });
 });

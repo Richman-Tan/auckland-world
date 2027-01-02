@@ -14,6 +14,7 @@
  */
 import type { Camera, Object3D, PerspectiveCamera, WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { SiteContent, StopId } from '../content/types';
+import type { CoachLine } from './coach';
 import type { SharedUniforms } from '../render/uniforms';
 import type { MapMeta } from '../shared/mapFormat';
 import type { WorldQuery } from '../shared/collision';
@@ -346,6 +347,21 @@ export interface PromptInfo {
   actions: PromptAction[];
 }
 
+/** A line from the coach (coach.ts) as the HUD shows it. */
+export interface CoachView extends CoachLine {
+  /** A touch screen: the wording names the stick and the MAP button, not keys. */
+  touch: boolean;
+  /** The stop the jump line offers, and whether it would be the visitor's first. */
+  target?: { stop: StopId; label: string; first: boolean };
+}
+/** Which way the visitor is steering, to light the keys on the coach's first line. */
+export interface SteerKeys {
+  up: boolean;
+  left: boolean;
+  down: boolean;
+  right: boolean;
+}
+
 /** src/ui/index.ts `createUi` returns this. The UI renders from state; it never mutates app state. */
 export interface UiApi {
   /** Show/hide title, loading, nav, briefing, warp, pause and error views for this state. */
@@ -359,6 +375,10 @@ export interface UiApi {
   /** A message that stays up in every view until cleared with null (e.g. while the 3D view recovers). */
   setNotice(text: string | null): void;
   setPrompt(p: PromptInfo | null): void;
+  /** The coach's line for a first-time visitor in free flight (null: none). */
+  setCoach(view: CoachView | null): void;
+  /** While the coach's steering line is up: which of its keys to light. */
+  setCoachKeys(keys: SteerKeys): void;
   /** What the walker in a room is facing, for the "use" prompt (null hides it). */
   setRoomSpot(s: { id: string; action: string } | null): void;
   /** Screen area (CSS px) the open briefing or chat covers: docked right, or a bottom sheet. */

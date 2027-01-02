@@ -231,6 +231,12 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     setPrompt(p: PromptInfo | null) {
       hud.setPrompt(p);
     },
+    setCoach(view) {
+      hud.setCoach(view);
+    },
+    setCoachKeys(keys) {
+      hud.setCoachKeys(keys);
+    },
     setRoomSpot(s: RoomSpotInfo | null) {
       room.setSpot(s);
     },
