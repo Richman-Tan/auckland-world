@@ -11,7 +11,6 @@ import type { StopId } from '../content/types';
 import { createBootScene } from './boot/scene';
 import { h, readPixelScale, setHidden } from './dom';
 import { createHud } from './hud/hud';
-import { createWarp } from './hud/warp';
 import { loadStage } from './loadStage';
 import { loadImage } from './minimap';
 import './styles/ui.css';
@@ -34,7 +33,6 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
   const boot = createBootScene();
   const loading = createLoadingView();
   const hud = createHud(dispatch, settings);
-  const warp = createWarp();
   const nav = createNavView(content, dispatch);
   const briefing = createBriefingView(content, dispatch);
   const scripted = createScriptedBackend(content.chatTopics, content.chat);
@@ -52,7 +50,7 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
   // stop has its view (app.ts dispatches in this same task), so the title no longer needs hiding.
   root.classList.add('aw-live');
   document.documentElement.classList.remove('aw-deep');
-  root.replaceChildren(boot.el, title.el, loading.el, hud.el, warp.el, room.el, arrival.el, nav.el, briefing.el, chat.el, pause.el, error.el, attrib, notice, room.fade);
+  root.replaceChildren(boot.el, title.el, loading.el, hud.el, room.el, arrival.el, nav.el, briefing.el, chat.el, pause.el, error.el, attrib, notice, room.fade);
 
   const roomOf = (id: StopId) =>
     content.stops.find((s) => s.id === id)?.experiences.find((x) => x.kind === 'room' && x.status === 'live') as
@@ -63,7 +61,6 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
 
   let state: AppState = { kind: 'title' };
   let progress: ProgressView | null = null;
-  let autopilotTarget: StopId | null = null;
   let focusKey = '';
   let lastPlaneKey = '';
   let latest: Telemetry | null = null;
@@ -130,21 +127,14 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     setHidden(attrib, view.kind === 'title' || view.kind === 'loading' || view.kind === 'error');
     // The pause menu and the destinations map are modal: what stays visible underneath (HUD prompt,
     // an open briefing or chat, the room's Leave button) must not take focus while Tab moves around.
-    for (const under of [hud.el, warp.el, room.el, briefing.el, chat.el]) under.inert = menu;
+    for (const under of [hud.el, room.el, briefing.el, chat.el]) under.inert = menu;
     attrib.inert = menu || view.kind === 'nav';
 
     const hudOn = view.kind === 'flying' || view.kind === 'autopilot' || view.kind === 'portal' || view.kind === 'briefing' || view.kind === 'chat';
     hud.setActive(hudOn);
-    if (view.kind === 'autopilot') {
-      autopilotTarget = view.target;
-      hud.setAutopilotLabel(`AUTOPILOT · ${stopLabel(view.target) ?? ''} · ${view.phase.toUpperCase()}`);
-    } else {
-      autopilotTarget = null;
-      hud.setAutopilotLabel(view.kind === 'portal' ? `JUMP · ${stopLabel(view.target) ?? ''}` : null);
-      warp.hide();
-    }
-    // A flight on autopilot can be skipped at any point.
-    hud.setSkip(view.kind === 'autopilot' ? (stopLabel(view.target) ?? '') : null);
+    // A flight on autopilot is one strip above the instruments; the chip under the compass is the jump's.
+    hud.setAutopilotLabel(view.kind === 'portal' ? `JUMP · ${stopLabel(view.target) ?? ''}` : null);
+    hud.setTransit(view.kind === 'autopilot' ? (stopLabel(view.target) ?? '') : null);
 
     if (view.kind === 'nav') nav.show(true, view.selected);
     else nav.show(false, null);
@@ -212,7 +202,6 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     updateTelemetry(t: Telemetry) {
       latest = t;
       hud.update(t);
-      if (autopilotTarget) warp.update(t, t.target?.label ?? stopLabel(autopilotTarget));
       if (state.kind === 'nav') {
         const k = `${Math.round(t.plane.x / 5)}|${Math.round(t.plane.z / 5)}|${Math.round(t.plane.headingRad * 20)}`;
         if (k !== lastPlaneKey) {

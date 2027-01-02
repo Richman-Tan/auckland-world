@@ -1,8 +1,8 @@
-/** The flight HUD: compass, bottom deck, prompt, off-screen arrow, pull-up warning, toasts. */
+/** The flight HUD: compass, bottom deck, prompt, the coach's line, the autopilot's strip, off-screen arrow, pull-up warning, toasts. */
 import type { AppEvent, CoachView, PromptInfo, SteerKeys, Telemetry, UiWorld } from '../../app/contracts';
 import type { SettingsStore } from '../../app/settings';
 import { h, setHidden, setText } from '../dom';
-import { edgeArrow, formatDistance, hudLine } from '../format';
+import { edgeArrow, formatDistance, formatEta, hudLine } from '../format';
 import { drawRadar } from '../minimap';
 import { COMPASS_H, COMPASS_W, drawCompass } from './compass';
 
@@ -10,6 +10,9 @@ const RADAR_PX = 96;
 const RADAR_RANGE_M = 1800;
 const SEGMENTS = 10;
 export const HUD_INTERVAL_MS = 1000 / 15;
+
+/** How long "fast forward" stays up after the clock drops back to real time (ms). */
+const FAST_HOLD_MS = 700;
 
 export interface Hud {
   el: HTMLElement;
@@ -22,8 +25,8 @@ export interface Hud {
   toast(text: string, kind?: 'info' | 'warn'): void;
   setActive(active: boolean): void;
   setAutopilotLabel(text: string | null): void;
-  /** While the autopilot flies: the offer to skip the rest of the flight to this stop (null hides it). */
-  setSkip(destination: string | null): void;
+  /** While the autopilot flies: the strip that says where to, how far along, and how to skip or take over (null hides it). */
+  setTransit(destination: string | null): void;
   /** Pixel scale (the --px value) for tape offsets. */
   setPixelScale(px: number): void;
 }
@@ -83,11 +86,36 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
   // single tap on a phone (the key hints are hidden on touch screens by CSS).
   const prompt = h('div', { class: 'aw-prompt', role: 'group', hidden: true });
 
-  // During a flight on autopilot: one press (or tap) skips the rest of it, through the rings.
-  const skipWhere = h('span', { class: 'aw-prompt__where' });
-  const skipBtn = h('button', { class: 'aw-prompt__act', type: 'button' }, h('b', { class: 'aw-prompt__key', text: '[J]' }), document.createTextNode(' Skip the flight'));
-  skipBtn.addEventListener('click', () => dispatch({ type: 'PORTAL' }));
-  const skip = h('div', { class: 'aw-prompt aw-hud__skip', role: 'group', hidden: true }, skipWhere, skipBtn);
+  // A flight on autopilot, in one line above the instruments: where it is going, how far along
+  // it is and how long is left, and the two ways out of it (J skips the rest through the rings;
+  // touching the controls takes the plane back). It used to be said in three places at once: a
+  // chip under the compass, a tape across the middle of the view and a prompt down here.
+  // "Autopilot · fast forward" while the clock runs fast; where there is no room, the one word that matters.
+  const trLabel = h(
+    'span',
+    { class: 'aw-transit__label' },
+    h('span', { class: 'aw-transit__ap', text: 'Autopilot' }),
+    h('span', { class: 'aw-transit__ff', text: 'fast forward' }),
+  );
+  const trDest = h('span', { class: 'aw-transit__dest' });
+  const trDone = h('i');
+  const trPlane = h('u');
+  const trTime = h('span');
+  const trEta = h('span', { class: 'aw-transit__eta' }, trTime, h('span', { class: 'aw-transit__togo', text: ' to go' }));
+  const trSkip = h('button', { class: 'aw-transit__skip', type: 'button' }, h('b', { class: 'aw-prompt__key', text: '[J]' }), document.createTextNode(' Skip'));
+  trSkip.addEventListener('click', () => dispatch({ type: 'PORTAL' }));
+  const transit = h(
+    'div',
+    { class: 'aw-transit', role: 'group', hidden: true },
+    h('span', { class: 'aw-transit__col', role: 'status' }, trLabel, trDest),
+    h('span', { class: 'aw-transit__col', 'aria-hidden': 'true' }, h('span', { class: 'aw-transit__track' }, trDone, trPlane), trEta),
+    h('span', { class: 'aw-transit__sep', 'aria-hidden': 'true' }),
+    trSkip,
+    h('span', { class: 'aw-transit__note', text: 'or steer to take over' }),
+  );
+  let transitOn = false;
+  /** When the clock last ran fast (ms): the words outlast a blink of real time, so they do not flash. */
+  let fastAt = -Infinity;
 
   // The coach's line (app/coach.ts): one thing at a time for a first-time visitor, where the prompt
   // at a beacon goes and never at the same time as it. The map and jump lines are buttons too, so
@@ -133,7 +161,7 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
     paint();
   }
 
-  const el = h('div', { class: 'aw-hud', hidden: true }, compassWrap, apChip, deck, pullUp, arrow, prompt, coach, skip, toasts, soundBtn);
+  const el = h('div', { class: 'aw-hud', hidden: true }, compassWrap, apChip, deck, pullUp, arrow, prompt, coach, transit, toasts, soundBtn);
 
 
   const cctx = compass.getContext('2d');
@@ -189,6 +217,22 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
     }
 
     setHidden(pullUp, !t.pullUp);
+
+    const ap = t.autopilot;
+    if (transitOn && ap) {
+      // The autopilot runs the clock faster over the long middle of a flight: say so, in words.
+      const now = performance.now();
+      if (t.warp > 1.05) fastAt = now;
+      const fast = now - fastAt < FAST_HOLD_MS ? 'true' : 'false';
+      if (changed('trFast', fast)) transit.dataset.fast = fast;
+      const eta = formatEta(ap.etaS);
+      if (changed('trEta', eta)) setText(trTime, eta);
+      const pct = `${Math.round(Math.min(1, Math.max(0, ap.progress)) * 100)}%`;
+      if (changed('trPct', pct)) {
+        trDone.style.width = pct;
+        trPlane.style.left = pct;
+      }
+    }
 
     const showArrow = !!tgt && !tgt.onScreen;
     setHidden(arrow, !showArrow);
@@ -270,11 +314,22 @@ export function createHud(dispatch: (e: AppEvent) => void, settings?: SettingsSt
         setHidden(apChip, false);
       }
     },
-    setSkip(destination) {
-      setHidden(skip, destination === null);
+    setTransit(destination) {
+      transitOn = destination !== null;
+      setHidden(transit, !transitOn);
       if (destination === null) return;
-      setText(skipWhere, `Flying to ${destination}`);
-      skip.setAttribute('aria-label', `Flying to ${destination}. J: skip the flight and jump there`);
+      if (changed('trDest', destination)) {
+        // A new flight: nothing of the last one's progress.
+        setText(trDest, `→ ${destination}`);
+        setText(trTime, '');
+        trDone.style.width = trPlane.style.left = '0%';
+        transit.dataset.fast = 'false';
+        fastAt = -Infinity;
+        delete cache.trFast;
+        delete cache.trEta;
+        delete cache.trPct;
+      }
+      transit.setAttribute('aria-label', `Autopilot, flying to ${destination}. J skips the flight and jumps there. Steer to take over.`);
     },
     setPixelScale(v) {
       if (v !== px) {

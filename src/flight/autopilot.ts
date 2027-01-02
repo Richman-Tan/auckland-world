@@ -113,6 +113,50 @@ function plan(target: StopPlacement, world: WorldQuery, from: FlightState): Plan
   return { waypoint, cruiseY, totalM, colliders };
 }
 
+/** The climb is flown at between 10 and 22 degrees; for reckoning how far it takes, in between. */
+const CLIMB_ANGLE = 16 * DEG;
+/** The pace of the climb when it is heading the right way, and of the descent. */
+const SIDE_WARP = 2;
+/** Once inside the stop's circle the plane has to settle on it before it has arrived (s). */
+const SETTLE_S = 1.5;
+/** ...and be within this of the circle's height (m). */
+const SETTLE_Y = 25;
+
+/**
+ * Real seconds to settle onto the stop's circle, coming into it `offY` metres above or below. On
+ * the circle the plane closes the gap at the descent angle and in real time, so a short hop to a
+ * high stop (the Sky Tower's is 300 m up) is mostly this: a spiral up, a turn at a time.
+ */
+export function settleSeconds(offY: number, speed: number): number {
+  return Math.max(SETTLE_S, (Math.abs(offY) - SETTLE_Y) / (speed * Math.sin(AUTOPILOT.descentAngle)));
+}
+
+/**
+ * Real seconds of cruise from `from` metres out down to `to`. The cruise runs the clock faster the
+ * further there is to go: one for every warpPerM metres, between warpCruiseMin and warpMax. So
+ * the time is the sum of three stretches: at the most, at a pace that falls with the distance
+ * left (which sums to a logarithm), and at the least.
+ */
+export function cruiseSeconds(from: number, to: number, speed: number): number {
+  const lo = AUTOPILOT.warpCruiseMin * AUTOPILOT.warpPerM;
+  const hi = AUTOPILOT.warpMax * AUTOPILOT.warpPerM;
+  const toZero = (r: number) =>
+    r <= lo ? r / AUTOPILOT.warpCruiseMin : lo / AUTOPILOT.warpCruiseMin + AUTOPILOT.warpPerM * Math.log(Math.min(r, hi) / lo) + Math.max(0, r - hi) / AUTOPILOT.warpMax;
+  return Math.max(0, toZero(Math.max(0, from)) - toZero(Math.max(0, to))) / speed;
+}
+
+/**
+ * Real seconds left in a flight with `remaining` metres to go to the stop, up to the edge of its
+ * circle (`arriveR` out from the stop: the flight is to that, not to the stop itself): what is
+ * left of the climb and the descent at their pace, and the cruise between them at its own.
+ */
+export function flightSeconds(remaining: number, climbM: number, descentM: number, arriveR: number, speed: number): number {
+  const beyond = Math.max(0, remaining - arriveR);
+  const down = Math.min(beyond, descentM);
+  const up = Math.min(beyond - down, climbM);
+  return up / speed / SIDE_WARP + cruiseSeconds(remaining - up, arriveR + down, speed) + down / speed / SIDE_WARP;
+}
+
 export function createAutopilot(target: StopPlacement, world: WorldQuery, from: FlightState): Autopilot {
   const p = plan(target, world, from);
   const guard = createTerrainGuard(p.colliders);
@@ -148,7 +192,7 @@ export function createAutopilot(target: StopPlacement, world: WorldQuery, from: 
       const needed = guard.pitchNeeded(state, w, 0.3);
       controls = orbitControls(state, target.x, target.z, target.orbitRadius, target.orbitY, needed);
       const radial = Math.abs(dTarget - target.orbitRadius) < 0.25 * target.orbitRadius;
-      if (!arrived && arriveT > 1.5 && Math.abs(y - target.orbitY) < 25 && radial) arrived = true;
+      if (!arrived && arriveT > SETTLE_S && Math.abs(y - target.orbitY) < SETTLE_Y && radial) arrived = true;
       if (!arrived && arriveT > 12 && radial && Math.abs(y - target.orbitY) < 60) arrived = true;
       warp = 1;
     } else {
@@ -169,9 +213,32 @@ export function createAutopilot(target: StopPlacement, world: WorldQuery, from: 
       controls = { turn, pitch, boost: false };
     }
 
-    progress = arrived ? 1 : clamp(1 - remaining / Math.max(p.totalM, 1), 0, 1);
+    // Along the way to the stop's circle, where the flight ends: measured to the stop itself, a short
+    // hop finished with a quarter of its line unflown.
+    progress = arrived ? 1 : clamp(1 - Math.max(0, remaining - arriveR) / Math.max(p.totalM - arriveR, 1), 0, 1);
     const spd = Math.max(state.speed, FLIGHT.vCruise);
-    etaS = arrived ? 0 : remaining / spd / Math.max(warp, 1);
+    if (arrived) etaS = 0;
+    else if (phase === 'arrive') etaS = Math.max(SETTLE_S - arriveT, (Math.abs(y - target.orbitY) - SETTLE_Y) / (spd * Math.sin(AUTOPILOT.descentAngle)), 0);
+    else {
+      // The way still to go, each part at the pace it will be flown at, not all of it at the pace
+      // of this moment: that said 40 seconds during the climb and 5 a moment later.
+      const beyond = Math.max(0, remaining - arriveR);
+      let way: number;
+      let slope: number = AUTOPILOT.descentAngle;
+      if (phase === 'descend') way = beyond / spd / Math.max(warp, 1);
+      else {
+        const climbing = phase === 'climb';
+        const climbM = climbing ? Math.max(0, p.cruiseY - 25 - y) / Math.tan(CLIMB_ANGLE) : 0;
+        const descentM = Math.abs((climbing ? p.cruiseY : y) - target.orbitY) / Math.tan(AUTOPILOT.descentAngle);
+        // A climb that is still turning towards the stop is flown in real time until it faces it.
+        const turnS = climbing ? Math.max(0, Math.abs(wrapPi(headingTo(aim.x - x, aim.z - z) - state.heading)) - 0.4) / FLIGHT.yawRateMax : 0;
+        way = turnS + flightSeconds(remaining, climbM, descentM, arriveR, spd);
+        if (climbing && target.orbitY > y) slope = CLIMB_ANGLE;
+      }
+      // What the way there cannot close of the gap in height is left for the circle.
+      const offY = Math.max(0, Math.abs(target.orbitY - y) - beyond * Math.tan(slope));
+      etaS = way + settleSeconds(offY, spd);
+    }
     return controls;
   }
 

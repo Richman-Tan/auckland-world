@@ -246,32 +246,66 @@
 }
 .aw-attrib:hover { color: var(--kowhai); }
 
-/* ------------------------------------------------------------------- warp */
-.aw-warp { position: absolute; left: 0; right: 0; top: 24%; pointer-events: none; }
-.aw-warp__streaks {
-  position: absolute; inset: -30vh 0; opacity: .5;
-  background: repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 14), rgba(244,236,216,.10) calc(var(--u) * 14) calc(var(--u) * 15));
-  mask-image: linear-gradient(90deg, #000 0%, transparent 25%, transparent 75%, #000 100%);
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, transparent 25%, transparent 75%, #000 100%);
-  animation: aw-streak .4s linear infinite;
+/* ---------------------------------------------------------------- transit */
+/* A flight on autopilot, in one line above the instruments (hud.ts): where to, how far along and
+   how long is left, and the two ways out. In the coach's clothes: no box, a bar down the left. */
+.aw-transit {
+  position: absolute; left: 50%; bottom: calc(var(--safe-b) + 152px); transform: translateX(-50%);
+  width: max-content; max-width: calc(100vw - 24px);
+  display: flex; align-items: center; gap: calc(var(--u) * 5);
+  padding: calc(var(--u) * 2.5) calc(var(--u) * 5) calc(var(--u) * 2.5) calc(var(--u) * 4);
+  background: var(--panel); border-left: calc(var(--u) * 2) solid var(--kowhai); color: var(--cream);
+  text-transform: uppercase; letter-spacing: 0.06em; font-size: 13px; white-space: nowrap;
+  animation: aw-transit-in .3s steps(4);
 }
-@keyframes aw-streak { to { background-position: calc(var(--u) * 15) 0; } }
-.aw-warp__tape {
-  position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: calc(var(--u) * 4);
-  margin: 0 auto; width: min(720px, calc(100vw - 24px)); padding: calc(var(--u) * 2) calc(var(--u) * 4);
-  background: var(--panel); border-top: var(--u) solid var(--kowhai); border-bottom: var(--u) solid var(--kowhai);
-  background-image: repeating-linear-gradient(135deg, rgba(242,194,48,.12) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 6));
-  animation: aw-tape 1s linear infinite;
+/* `translate`, not `transform`: the strip is centred with one and pinned by its edges on a phone. */
+@keyframes aw-transit-in { from { opacity: 0; translate: 0 9px; } }
+.aw-transit__col { display: grid; gap: 3px; min-width: 0; }
+.aw-transit__label, .aw-transit__note, .aw-transit__eta { color: var(--dim); font-size: 11px; }
+.aw-transit__togo { white-space: pre; }
+/* As wide as its longest wording, so the strip does not change size when the clock changes pace. */
+.aw-transit__label { min-width: calc(24ch + 2em); }
+.aw-transit__ff::before { content: ' · '; white-space: pre; }
+.aw-transit[data-fast='false'] .aw-transit__ff { display: none; }
+.aw-transit__dest { font-family: var(--display); font-size: 26px; line-height: 1; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
+/* The route as a dotted line, the part flown filled in, and the plane as a marker on it. */
+.aw-transit__track {
+  position: relative; display: block; width: 170px; height: calc(var(--u) * 2); margin: calc(var(--u) * 2) calc(var(--u) * 1.5);
+  background: repeating-linear-gradient(90deg, var(--dim) 0 var(--u), transparent var(--u) calc(var(--u) * 3));
 }
-@keyframes aw-tape { to { background-position: calc(var(--u) * 6) 0; } }
-.aw-warp__x { font-family: var(--display); font-size: 56px; line-height: .85; color: var(--kowhai); }
-.aw-warp__route { display: grid; gap: 4px; min-width: 0; }
-.aw-warp__dest { font-family: var(--display); font-size: 28px; line-height: 1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.aw-warp__line { position: relative; height: calc(var(--u) * 3); background: repeating-linear-gradient(90deg, var(--dim) 0 var(--u), transparent var(--u) calc(var(--u) * 3)); }
-.aw-warp__done { position: absolute; left: 0; top: 0; bottom: 0; background: var(--kowhai); width: 0; }
-.aw-warp__plane { position: absolute; top: calc(var(--u) * -2); width: calc(var(--u) * 4); height: calc(var(--u) * 7); background: var(--cream); transform: translateX(-50%); left: 0; }
-.aw-warp__eta { text-align: right; }
-.aw-warp__eta b { display: block; font-family: var(--display); font-weight: 400; font-size: 32px; line-height: 1; }
+.aw-transit__track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--kowhai); }
+.aw-transit__track u { position: absolute; left: 0; top: calc(var(--u) * -2); width: calc(var(--u) * 3); height: calc(var(--u) * 6); background: var(--cream); transform: translateX(-50%); }
+.aw-transit__sep { width: var(--u); align-self: stretch; background: rgba(244, 236, 216, 0.25); }
+.aw-ui .aw-transit__skip {
+  appearance: none; background: transparent; border: 0; padding: calc(var(--u) * 2); margin: 0 calc(var(--u) * -2); min-height: 36px; cursor: pointer;
+  text-transform: inherit; letter-spacing: inherit; flex: none;
+}
+.aw-ui .aw-transit__skip b { color: var(--kowhai); font-weight: 400; }
+.aw-ui .aw-transit__skip:hover { background: rgba(244, 236, 216, 0.14); }
+/* On a phone, or in a narrow window: one short row, so it neither covers the plane above it nor
+   runs under the buttons beside it. The route takes what room is left; the aside about steering goes. */
+@media (pointer: coarse), (max-width: 720px) {
+  .aw-transit { gap: calc(var(--u) * 4); padding: calc(var(--u) * 1.5) calc(var(--u) * 3); }
+  .aw-transit__sep, .aw-transit__note { display: none; }
+  .aw-transit__col:nth-child(2) { flex: 1 1 60px; }
+  .aw-transit__track { width: auto; min-width: 40px; }
+  .aw-transit__label { min-width: 0; }
+  .aw-transit__dest { font-size: 22px; }
+  .aw-transit[data-fast='true'] .aw-transit__ap, .aw-transit[data-fast='true'] .aw-transit__ff::before { display: none; }
+}
+@media (pointer: coarse) {
+  /* No key to name: the skip is the button it looks like. */
+  .aw-ui .aw-transit__skip { border: var(--u) solid var(--kowhai); padding: calc(var(--u) * 2) calc(var(--u) * 4); margin: 0; min-height: 44px; }
+  .aw-transit { left: calc(var(--safe-l) + 12px); right: calc(var(--safe-r) + 12px); transform: none; width: auto; max-width: none; }
+}
+@media (max-width: 380px) {
+  .aw-transit__togo { display: none; }
+}
+@media (max-width: 340px) {
+  .aw-transit__dest { font-size: 19px; }
+}
+/* Flying on autopilot nobody needs pointing at the stop: the strip says where the plane is going. */
+.aw-ui[data-state='autopilot'] .aw-arrow { display: none; }
 
 /* -------------------------------------------------------------------- nav */
 .aw-nav { position: absolute; inset: 0; pointer-events: auto; background: rgba(5, 16, 19, 0.72); display: grid; place-items: center; padding: calc(var(--safe-t) + 12px) calc(var(--safe-r) + 12px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 12px); }
@@ -446,12 +480,7 @@
   .aw-portrait { width: 54px; height: 60px; }
   .aw-chat__name { font-size: 30px; }
   .aw-chat__meta .aw-briefing__all { display: none; }
-  .aw-prompt, .aw-coach { bottom: calc(var(--safe-b) + 250px); }
-  .aw-warp { top: 16%; }
-  .aw-warp__tape { grid-template-columns: auto 1fr; }
-  .aw-warp__eta { grid-column: 1 / -1; text-align: left; display: flex; gap: 8px; align-items: baseline; }
-  .aw-warp__eta b { display: inline; font-size: 24px; }
-  .aw-warp__x { font-size: 44px; }
+  .aw-prompt, .aw-coach, .aw-transit { bottom: calc(var(--safe-b) + 250px); }
 }
 /* Touch: keep the bottom-left 180x180 and the bottom-right button column free. */
 @media (pointer: coarse) {
@@ -469,12 +498,16 @@
   .aw-prompt { bottom: calc(var(--safe-b) + 110px); }
   /* clear of the instruments, which are taller here than the prompt's place allows for */
   .aw-coach { bottom: calc(var(--safe-b) + 124px); }
+  /* A phone on its side has no room between the plane and the instruments for a strip that stays
+     up for a whole flight: it goes under the compass, between the stick's side and the buttons'. */
+  .aw-transit { top: calc(var(--safe-t) + 70px); bottom: auto; left: calc(var(--safe-l) + 190px); right: calc(var(--safe-r) + 190px); }
+  .aw-transit__togo { display: none; }
   .aw-toasts { top: calc(var(--safe-t) + 44px); }
 }
 @media (pointer: coarse) and (orientation: portrait) {
   .aw-hud__deck { bottom: calc(var(--safe-b) + 190px); }
   /* above the HUD panel, which itself sits above the stick and buttons */
-  .aw-prompt, .aw-coach { bottom: calc(var(--safe-b) + 310px); }
+  .aw-prompt, .aw-coach, .aw-transit { bottom: calc(var(--safe-b) + 310px); }
   .aw-hud__alt, .aw-hud__alttape { display: none; }
   .aw-hud__deck { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
