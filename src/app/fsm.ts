@@ -37,11 +37,16 @@ export type AppState =
   | { kind: 'chat'; stop: StopId }
   /** Walking around a stop's room; panel is the briefing page open over it, if any. The plane waits outside. */
   | { kind: 'room'; stop: StopId; panel: number | null; pageCount: number }
+  /**
+   * The tour's closing card, once, on leaving the stop that completed the five. The plane goes on
+   * circling that stop behind it.
+   */
+  | { kind: 'finale'; stop: StopId }
   | { kind: 'paused'; reason: 'menu' | 'hidden'; resumeTo: ActiveState }
   /** webgl: no 3D support. load: the map failed to load. context: the browser dropped the 3D view and never gave it back. */
   | { kind: 'error'; reason: 'webgl' | 'load' | 'context'; message?: string };
 
-export type ActiveState = Extract<AppState, { kind: 'flying' | 'nav' | 'autopilot' | 'portal' | 'briefing' | 'chat' | 'room' }>;
+export type ActiveState = Extract<AppState, { kind: 'flying' | 'nav' | 'autopilot' | 'portal' | 'briefing' | 'chat' | 'room' | 'finale' }>;
 
 export type AppEvent =
   | { type: 'FLY' }
@@ -81,6 +86,8 @@ export type AppEvent =
   /** Land on a stop's room (from flying near it, or from its briefing). */
   | { type: 'ENTER_ROOM'; stop: StopId }
   | { type: 'LEAVE_ROOM' }
+  /** "Keep flying" on the tour's closing card. */
+  | { type: 'CLOSE_FINALE' }
   /** Open a briefing page over the room (walking up to a screen). */
   | { type: 'ROOM_PANEL'; page: number }
   /** Use whatever the walker is facing (tap on the room prompt); handled by the app, not the FSM. */
@@ -97,6 +104,16 @@ export interface FsmContext {
   hasChat(stop: StopId): boolean;
   /** True when the stop has a room you can land on. */
   hasRoom(stop: StopId): boolean;
+  /** True when every stop has been seen and the tour's closing card has not been shown yet. */
+  finaleDue?(): boolean;
+}
+
+/**
+ * Leaving a stop for free flight: into the air, or, the first time that every stop has been seen,
+ * to the tour's closing card.
+ */
+function leave(stop: StopId, ctx: FsmContext): AppState {
+  return ctx.finaleDue?.() ? { kind: 'finale', stop } : { kind: 'flying' };
 }
 
 function room(stop: StopId, ctx: FsmContext): AppState {
@@ -123,7 +140,7 @@ function openAt(stop: StopId, page: number | undefined, wantRoom: boolean | unde
 }
 
 function isActive(s: AppState): s is ActiveState {
-  return s.kind === 'flying' || s.kind === 'nav' || s.kind === 'autopilot' || s.kind === 'portal' || s.kind === 'briefing' || s.kind === 'chat' || s.kind === 'room';
+  return s.kind === 'flying' || s.kind === 'nav' || s.kind === 'autopilot' || s.kind === 'portal' || s.kind === 'briefing' || s.kind === 'chat' || s.kind === 'room' || s.kind === 'finale';
 }
 
 /** A jump to `to`, unless that is where the visitor already is. */
@@ -251,7 +268,7 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return event.stop === state.stop && ctx.hasRoom(event.stop) ? room(event.stop, ctx) : state;
         case 'CLOSE_BRIEFING':
         case 'BACK':
-          return { kind: 'flying' };
+          return leave(state.stop, ctx);
         case 'OPEN_NAV':
           return { kind: 'nav', selected: state.stop };
         case 'ENGAGE':
@@ -270,7 +287,7 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
       switch (event.type) {
         case 'CLOSE_CHAT':
         case 'BACK':
-          return { kind: 'flying' };
+          return leave(state.stop, ctx);
         case 'OPEN_BRIEFING':
           return event.stop === state.stop ? state : arrive(event.stop, ctx);
         case 'OPEN_NAV':
@@ -310,7 +327,7 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return { ...state, panel: Math.min(Math.max(event.page, 0), state.pageCount - 1) };
         case 'LEAVE_ROOM':
         case 'BACK':
-          return { kind: 'flying' };
+          return leave(state.stop, ctx);
         case 'OPEN_NAV':
           return { kind: 'nav', selected: state.stop };
         case 'ENGAGE':
@@ -324,6 +341,17 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
           return state;
       }
 
+    case 'finale':
+      switch (event.type) {
+        case 'CLOSE_FINALE':
+        case 'BACK':
+          return { kind: 'flying' };
+        case 'OPEN_NAV':
+          return { kind: 'nav', selected: null };
+        default:
+          return state;
+      }
+
     case 'paused':
       if (event.type === 'RESUME') return state.resumeTo;
       if (event.type === 'BACK' && state.reason === 'menu') return state.resumeTo;
@@ -333,5 +361,5 @@ export function transition(state: AppState, event: AppEvent, ctx: FsmContext): A
 
 /** Is the flight simulation stepping in this state? (Not in a jump: that is scripted, not flown.) */
 export function simulationRunning(s: AppState): boolean {
-  return s.kind === 'flying' || s.kind === 'autopilot' || s.kind === 'briefing' || s.kind === 'chat';
+  return s.kind === 'flying' || s.kind === 'autopilot' || s.kind === 'briefing' || s.kind === 'chat' || s.kind === 'finale';
 }

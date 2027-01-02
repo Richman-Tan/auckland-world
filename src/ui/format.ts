@@ -17,6 +17,21 @@ export function formatEta(s: number): string {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
 
+/** A distance flown, for reading in a sentence: "14.2 km", "0.8 km", "112 km". */
+export function formatKm(m: number): string {
+  const km = Number.isFinite(m) && m > 0 ? m / 1000 : 0;
+  return `${km >= 100 ? Math.round(km) : km.toFixed(1)} km`;
+}
+
+/** A length of time as a clock reads it: "6:12", and past the hour "1:02:05". */
+export function formatDuration(s: number): string {
+  const t = Number.isFinite(s) && s > 0 ? Math.round(s) : 0;
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
 export function formatMb(bytes: number): string {
   return (bytes / 1_000_000).toFixed(1);
 }

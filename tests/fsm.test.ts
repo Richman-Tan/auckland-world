@@ -223,3 +223,51 @@ describe('fsm', () => {
     expect(run({ ...s, panel: 1 } as AppState, { type: 'LEAVE_ROOM' })).toEqual({ kind: 'flying' });
   });
 });
+
+describe('the tour\'s closing card', () => {
+  const due = { ...ctx, finaleDue: () => true };
+  const notDue = { ...ctx, finaleDue: () => false };
+  const go = (c: typeof due, s: AppState, ...events: Parameters<typeof transition>[1][]) => events.reduce((st, e) => transition(st, e, c), s);
+
+  it('comes up on leaving a stop for free flight once every stop has been seen: a briefing, the chat or the room', () => {
+    expect(go(due, { kind: 'briefing', stop: 'work', page: 1, pageCount: 2 }, { type: 'CLOSE_BRIEFING' })).toEqual({ kind: 'finale', stop: 'work' });
+    expect(go(due, { kind: 'briefing', stop: 'work', page: 0, pageCount: 2 }, { type: 'BACK' })).toEqual({ kind: 'finale', stop: 'work' });
+    expect(go(due, { kind: 'chat', stop: 'talk' }, { type: 'CLOSE_CHAT' })).toEqual({ kind: 'finale', stop: 'talk' });
+    expect(go(due, { kind: 'chat', stop: 'talk' }, { type: 'BACK' })).toEqual({ kind: 'finale', stop: 'talk' });
+    expect(go(due, { kind: 'room', stop: 'projects', panel: null, pageCount: 4 }, { type: 'LEAVE_ROOM' })).toEqual({ kind: 'finale', stop: 'projects' });
+  });
+
+  it('does not come up before that, nor without the fact to go on', () => {
+    expect(go(notDue, { kind: 'chat', stop: 'talk' }, { type: 'CLOSE_CHAT' })).toEqual({ kind: 'flying' });
+    expect(go(notDue, { kind: 'briefing', stop: 'work', page: 0, pageCount: 2 }, { type: 'BACK' })).toEqual({ kind: 'flying' });
+    expect(go(notDue, { kind: 'room', stop: 'projects', panel: null, pageCount: 4 }, { type: 'BACK' })).toEqual({ kind: 'flying' });
+    expect(run({ kind: 'chat', stop: 'talk' }, { type: 'CLOSE_CHAT' })).toEqual({ kind: 'flying' });
+  });
+
+  it('is not in the way of going on somewhere else: only leaving for free flight leads to it', () => {
+    expect(go(due, { kind: 'briefing', stop: 'work', page: 0, pageCount: 2 }, { type: 'GO_TO_STOP', stop: 'talk' })).toEqual({ kind: 'autopilot', target: 'talk', phase: 'climb' });
+    expect(go(due, { kind: 'chat', stop: 'talk' }, { type: 'PORTAL', stop: 'study' })).toEqual({ kind: 'portal', target: 'study' });
+    expect(go(due, { kind: 'briefing', stop: 'work', page: 0, pageCount: 2 }, { type: 'OPEN_NAV' })).toEqual({ kind: 'nav', selected: 'work' });
+    // closing a screen's page inside the room is still the room
+    expect(go(due, { kind: 'room', stop: 'projects', panel: 2, pageCount: 4 }, { type: 'BACK' })).toEqual({ kind: 'room', stop: 'projects', panel: null, pageCount: 4 });
+  });
+
+  it('closes to free flight, opens the map, and ignores the rest', () => {
+    const card: AppState = { kind: 'finale', stop: 'talk' };
+    expect(go(due, card, { type: 'CLOSE_FINALE' })).toEqual({ kind: 'flying' });
+    expect(go(due, card, { type: 'BACK' })).toEqual({ kind: 'flying' });
+    expect(go(due, card, { type: 'OPEN_NAV' })).toEqual({ kind: 'nav', selected: null });
+    for (const e of [{ type: 'ARRIVED' }, { type: 'CLOSE_CHAT' }, { type: 'PAGE', delta: 1 }, { type: 'ENGAGE' }, { type: 'PORTAL' }, { type: 'CANCEL_AUTOPILOT' }] as const) {
+      expect(go(due, card, e)).toBe(card);
+    }
+  });
+
+  it('the plane goes on circling under it, it survives a hidden tab, and a link elsewhere still works', () => {
+    const card: AppState = { kind: 'finale', stop: 'talk' };
+    expect(simulationRunning(card)).toBe(true);
+    const hidden = go(due, card, { type: 'PAUSE', reason: 'hidden' });
+    expect(hidden).toEqual({ kind: 'paused', reason: 'hidden', resumeTo: card });
+    expect(go(due, hidden, { type: 'RESUME' })).toBe(card);
+    expect(go(due, card, { type: 'JUMP', stop: 'study' })).toEqual({ kind: 'briefing', stop: 'study', page: 0, pageCount: 2 });
+  });
+});

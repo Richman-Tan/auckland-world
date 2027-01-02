@@ -38,6 +38,7 @@ import { type AppEvent, type AppState, simulationRunning, transition } from './f
 import { createGovernor } from './governor';
 import { createPacer } from './pacing';
 import { placeStops, spawnPoint } from './placement';
+import { createFlightLog } from './flightLog';
 import { TOUR_ORDER, createProgress, onward } from './progress';
 import { type Route, pageHref, pageIndex, parseRoute, routeOf, routeTitle, samePlace, sameRoute, searchFor } from './route';
 import { type Settings, createSettings } from './settings';
@@ -114,8 +115,8 @@ export function startApp(): void {
   let state: AppState = { kind: 'title' };
   const hasChat = (id: StopId) =>
     !!content.stops.find((s) => s.id === id)?.experiences.some((x) => x.kind === 'chat' && x.status === 'live');
-  /** The stop whose beacon the plane circles: the open briefing or chat. */
-  const holdingAt = (s: AppState): StopId | null => (s.kind === 'briefing' || s.kind === 'chat' ? s.stop : null);
+  /** The stop whose beacon the plane circles: the open briefing or chat, or the tour's closing card over the last of them. */
+  const holdingAt = (s: AppState): StopId | null => (s.kind === 'briefing' || s.kind === 'chat' || s.kind === 'finale' ? s.stop : null);
   const hasRoom = (id: StopId) =>
     !!content.stops.find((s) => s.id === id)?.experiences.some((x) => x.kind === 'room' && x.status === 'live');
   const roomName = (id: StopId) =>
@@ -124,6 +125,8 @@ export function startApp(): void {
     pageCount: (id: StopId) => content.stops.find((s) => s.id === id)?.briefing.length ?? 1,
     hasChat,
     hasRoom,
+    // The closing card, once: on leaving the stop that made it five of five.
+    finaleDue: () => progress.finaleDue,
   };
   /** The room being shown, including under a pause menu. */
   const roomView = (s: AppState) => (s.kind === 'room' ? s : s.kind === 'paused' && s.resumeTo.kind === 'room' ? s.resumeTo : null);
@@ -174,6 +177,9 @@ export function startApp(): void {
   /** Stops seen so far, remembered between visits: ticks, and where "next stop" leads. */
   const progress = createProgress(TOUR_ORDER, storage);
   ui.setProgress(progress);
+  /** How far and how long the visitor has flown, for the tour's closing card. */
+  const flightLog = createFlightLog(storage);
+  const inFlight = (s: AppState) => s.kind === 'flying' || s.kind === 'autopilot';
 
   /** What a first-time visitor is told in free flight, a line at a time (coach.ts). */
   const touchScreen = matchMedia('(pointer: coarse)').matches;
@@ -322,6 +328,16 @@ export function startApp(): void {
     if (next.kind === 'nav' && prev.kind !== 'nav') coach.did('map');
     else if (next.kind === 'portal' && prev.kind !== 'portal') coach.did('jump');
 
+    // A flight is over: write down how far it went.
+    if (inFlight(prev) && !inFlight(next)) flightLog.save();
+    // The tour's closing card: shown this once, with what was flown.
+    if (next.kind === 'finale' && prev.kind !== 'finale' && prev.kind !== 'paused') {
+      progress.end();
+      flightLog.save();
+      ui.setFlightLog(flightLog);
+      sound?.cue('arrive');
+    }
+
     // Opening a stop in any form (briefing, chat, room) counts as having seen it.
     if ((next.kind === 'briefing' || next.kind === 'chat' || next.kind === 'room') && progress.visit(next.stop)) ui.setProgress(progress);
 
@@ -428,7 +444,7 @@ export function startApp(): void {
       next.kind === 'nav' ? next.selected : next.kind === 'autopilot' || next.kind === 'portal' ? next.target : (holdingAt(next) ?? proximityCurrent);
     loaded?.world.setActiveStop(active);
 
-    if ((prev.kind === 'briefing' || prev.kind === 'chat' || prev.kind === 'nav' || prev.kind === 'paused' || prev.kind === 'room') && (next.kind === 'flying' || next.kind === 'autopilot' || next.kind === 'portal')) {
+    if ((prev.kind === 'briefing' || prev.kind === 'chat' || prev.kind === 'finale' || prev.kind === 'nav' || prev.kind === 'paused' || prev.kind === 'room') && (next.kind === 'flying' || next.kind === 'autopilot' || next.kind === 'portal')) {
       ui.focusScene();
     }
     // Walking again (just landed, or a screen's panel closed): keys go back to the scene.
@@ -456,7 +472,7 @@ export function startApp(): void {
         ? 'flight'
         : s.kind === 'room'
           ? 'dialog'
-        : s.kind === 'briefing' || s.kind === 'nav' || s.kind === 'paused' || s.kind === 'title'
+        : s.kind === 'briefing' || s.kind === 'finale' || s.kind === 'nav' || s.kind === 'paused' || s.kind === 'title'
           ? 'dialog'
           : s.kind === 'chat'
             ? 'chat'
@@ -586,6 +602,10 @@ export function startApp(): void {
         else if (action === 'nav') dispatch({ type: 'OPEN_NAV' });
         else if (hot) dispatch({ type: 'GO_TO_STOP', stop: hot });
         else if (action === 'help') ui.toast('WASD or arrows to walk · E to use what you face · Esc to leave');
+        break;
+      case 'finale':
+        if (action === 'back') dispatch({ type: 'CLOSE_FINALE' });
+        else if (action === 'nav') dispatch({ type: 'OPEN_NAV' });
         break;
       case 'paused':
         if (action === 'back' || action === 'engage') dispatch({ type: 'RESUME' });
@@ -885,7 +905,7 @@ export function startApp(): void {
 
     if (sound) {
       const scene =
-        state.kind === 'flying' || state.kind === 'autopilot' ? 'flight' : state.kind === 'briefing' || state.kind === 'chat' ? 'hold' : state.kind === 'room' ? 'room' : 'silent';
+        state.kind === 'flying' || state.kind === 'autopilot' ? 'flight' : holdingAt(state) ? 'hold' : state.kind === 'room' ? 'room' : 'silent';
       sound.update(scene, l.sim.state.speed, l.sim.state.boosting);
     }
 
@@ -951,6 +971,8 @@ export function startApp(): void {
         () => copyPose(prevPose, l.sim.state),
         (stepS) => {
           const res = l.sim.step(stepS, controlsFor(l), l.world.query);
+          // The ground covered counts at the simulation's pace (the autopilot's fast forward covers it too).
+          if (inFlight(state)) flightLog.add(l.sim.state.speed * stepS, 0);
           if (res.respawned) ui.toast('Recovered to a safe altitude.', 'warn');
           else if (res.collided && toastCooldown <= 0) {
             ui.toast('Bump!', 'warn');
@@ -973,6 +995,8 @@ export function startApp(): void {
         },
       );
       warp = paced.warp;
+      // The time in the air is the visitor's own.
+      if (inFlight(state)) flightLog.add(0, dt);
       lastWarp = paced.warp;
 
       const prox = l.proximity.update(l.sim.state.pos);

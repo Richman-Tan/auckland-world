@@ -87,4 +87,38 @@ describe('progress', () => {
     // Node has no localStorage: the lookup itself must not throw either.
     expect(() => browserStorage()).not.toThrow();
   });
+
+  it('the closing card is due once every stop has been seen, and never again once shown', () => {
+    const store = memory();
+    const p = createProgress(TOUR_ORDER, store);
+    expect(p.finaleDue).toBe(false);
+    for (const id of TOUR_ORDER.slice(0, -1)) p.visit(id);
+    expect(p.finaleDue).toBe(false);
+    // Until it is shown, what is stored is what it always was.
+    expect(JSON.parse(store.data.get(PROGRESS_KEY)!)).toEqual({ visited: TOUR_ORDER.slice(0, -1) });
+    p.visit(TOUR_ORDER[TOUR_ORDER.length - 1]);
+    expect(p.finaleDue).toBe(true);
+    p.end();
+    expect(p.finaleDue).toBe(false);
+    expect(JSON.parse(store.data.get(PROGRESS_KEY)!)).toEqual({ visited: [...TOUR_ORDER], ended: true });
+    // The next visit remembers, and a stop seen again does not bring it back.
+    const again = createProgress(TOUR_ORDER, store);
+    expect(again.finaleDue).toBe(false);
+    expect(again.visit('talk')).toBe(false);
+    expect(again.finaleDue).toBe(false);
+  });
+
+  it('someone who had seen every stop before the card existed is shown it the next time', () => {
+    const p = createProgress(TOUR_ORDER, memory({ [PROGRESS_KEY]: JSON.stringify({ visited: [...TOUR_ORDER] }) }));
+    expect(p.finaleDue).toBe(true);
+    // and anything but a plain true is not "shown"
+    const odd = createProgress(TOUR_ORDER, memory({ [PROGRESS_KEY]: JSON.stringify({ visited: [...TOUR_ORDER], ended: 'yes' }) }));
+    expect(odd.finaleDue).toBe(true);
+    // with no storage at all it still works for the visit
+    const none = createProgress(TOUR_ORDER, null);
+    for (const id of TOUR_ORDER) none.visit(id);
+    expect(none.finaleDue).toBe(true);
+    none.end();
+    expect(none.finaleDue).toBe(false);
+  });
 });

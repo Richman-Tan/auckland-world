@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardinal, angleDelta, edgeArrow, formatDistance, formatEta, hudLine, loadingFraction, loadingText, pad3 } from '../src/ui/format';
+import { cardinal, angleDelta, edgeArrow, formatDistance, formatDuration, formatEta, formatKm, hudLine, loadingFraction, loadingText, pad3 } from '../src/ui/format';
 import { mapToWorld, radarPoint, worldToMap } from '../src/ui/minimap';
 
 describe('format', () => {
@@ -12,6 +12,19 @@ describe('format', () => {
     expect(formatDistance(1234)).toBe('1.2 KM');
     expect(formatDistance(480)).toBe('480 M');
     expect(formatEta(65)).toBe('1:05');
+  });
+  it('formats what was flown, for the closing card', () => {
+    expect(formatKm(14230)).toBe('14.2 km');
+    expect(formatKm(800)).toBe('0.8 km');
+    expect(formatKm(99949)).toBe('99.9 km');
+    expect(formatKm(112400)).toBe('112 km');
+    expect(formatKm(Number.NaN)).toBe('0.0 km');
+    expect(formatKm(-5)).toBe('0.0 km');
+    expect(formatDuration(372)).toBe('6:12');
+    expect(formatDuration(59.6)).toBe('1:00');
+    expect(formatDuration(5)).toBe('0:05');
+    expect(formatDuration(3725)).toBe('1:02:05');
+    expect(formatDuration(Number.NaN)).toBe('0:00');
   });
   it('builds the HUD line', () => {
     expect(hudLine({ place: 'Ponsonby', headingDeg: 45, target: { label: 'SKY TOWER', distanceM: 1200 } })).toBe('OVER PONSONBY · HDG 045 · SKY TOWER 1.2 KM');

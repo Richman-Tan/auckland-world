@@ -644,6 +644,66 @@ html.aw-deep .aw-title { display: none; }
 /* ------------------------------------------------------------------- a jump */
 .aw-hud__ap { z-index: 1; }
 
+/* ---------------------------------------------------------- the tour's end */
+/* The closing card (views/finale.ts): the arrival card's band, taller, across the foot of the view,
+   with the plane still circling the last stop above it. */
+.aw-finale { position: absolute; left: 0; right: 0; bottom: 12%; display: grid; justify-items: center; z-index: 2; color: var(--cream); }
+.aw-finale__band {
+  position: relative; width: 100%; display: grid; justify-items: center; gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 7) calc(var(--u) * 8) calc(var(--u) * 6); text-align: center;
+  background: linear-gradient(90deg, rgba(6, 18, 22, 0), rgba(6, 18, 22, 0.88) 14%, rgba(6, 18, 22, 0.88) 86%, rgba(6, 18, 22, 0));
+}
+.aw-finale__band::before, .aw-finale__band::after { content: ''; position: absolute; left: 10%; right: 10%; height: var(--u); background: var(--kowhai); }
+.aw-finale__band::before { top: 0; }
+.aw-finale__band::after { bottom: 0; }
+.aw-finale__label { margin: 0; color: var(--kowhai); text-transform: uppercase; letter-spacing: 0.22em; font-size: 12px; }
+.aw-finale__title {
+  margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(48px, 6.6vw, 88px); line-height: 0.82; text-transform: uppercase;
+  text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 rgba(0, 0, 0, 0.55);
+}
+/* Focus lands on the heading so it is read out; a heading is not a control and wants no ring. */
+.aw-finale__title:focus { outline: none; }
+.aw-finale__stops { list-style: none; margin: calc(var(--u) * 2) 0 0; padding: 0; display: flex; justify-content: center; gap: calc(var(--u) * 9); }
+.aw-finale__stops li { display: grid; justify-items: center; gap: calc(var(--u) * 2); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.aw-finale__icon { width: calc(var(--u) * 16); height: calc(var(--u) * 16); }
+/* The tick: two strokes of the stop's own colour. */
+.aw-finale__stops span::before {
+  content: ''; display: inline-block; width: calc(var(--u) * 2); height: calc(var(--u) * 4); margin: 0 calc(var(--u) * 3) calc(var(--u) * 0.5) calc(var(--u) * 1);
+  border: solid var(--pip, var(--kowhai)); border-width: 0 var(--u) var(--u) 0; transform: rotate(45deg);
+}
+.aw-finale__stats { margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.aw-finale__stats b { color: var(--cream); font-weight: 400; }
+.aw-finale__acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(var(--u) * 4) calc(var(--u) * 5); margin-top: calc(var(--u) * 2); }
+.aw-finale__page { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; padding: calc(var(--u) * 3) 0; }
+.aw-finale.is-on .aw-finale__band { animation: aw-band-in 0.34s steps(10) both; }
+.aw-finale.is-on .aw-finale__label { animation: aw-rise 0.26s steps(5) 0.16s both; }
+.aw-finale.is-on .aw-finale__title { animation: aw-rise 0.3s steps(6) 0.2s both; }
+/* The five stops land one after another, in the order of the tour. */
+.aw-finale.is-on .aw-finale__stops li { animation: aw-pop 0.3s steps(6) calc(0.42s + var(--i, 0) * 0.1s) both; }
+.aw-finale.is-on .aw-finale__stats { animation: aw-rise 0.26s steps(5) 0.96s both; }
+.aw-finale.is-on .aw-finale__acts { animation: aw-rise 0.26s steps(5) 1.06s both; }
+@media (pointer: coarse) { .aw-finale .aw-kbd { display: none; } }
+@media (max-width: 760px) {
+  .aw-finale { bottom: calc(var(--safe-b) + 5%); }
+  .aw-finale__band { padding: calc(var(--u) * 6) calc(var(--u) * 5) calc(var(--u) * 5); background: rgba(6, 18, 22, 0.88); }
+  .aw-finale__band::before, .aw-finale__band::after { left: 0; right: 0; }
+  .aw-finale__stops { gap: calc(var(--u) * 6); }
+  /* No room for five names in a row: the icons stand for them, each over its tick. */
+  .aw-finale__stops span { font-size: 0; letter-spacing: 0; }
+  .aw-finale__stops span::before { margin: 0; }
+  .aw-finale__acts .aw-btn { flex: 1 1 40%; }
+  .aw-finale__acts .aw-btn--primary { flex-basis: 100%; }
+}
+@media (max-height: 480px) {
+  .aw-finale { bottom: calc(var(--safe-b) + 3%); }
+  .aw-finale__band { gap: calc(var(--u) * 2); padding: calc(var(--u) * 4) calc(var(--u) * 6); }
+  .aw-finale__title { font-size: 44px; }
+  .aw-finale__stops { margin-top: 0; }
+  .aw-finale__icon { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+  .aw-finale__acts { margin-top: 0; }
+  .aw-finale__acts .aw-btn, .aw-finale__acts .aw-btn--primary { flex: 0 1 auto; }
+}
+
 /* ------------------------------------------------------- reaching a stop */
 /* The title card: a band across the part of the view the panel leaves free. */
 .aw-arrive {

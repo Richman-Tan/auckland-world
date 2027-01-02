@@ -21,6 +21,7 @@ import type { WorldQuery } from '../shared/collision';
 import type { PaletteKey } from '../shared/palette';
 import type { Look } from '../shared/timeOfDay';
 import type { AppEvent, AppState, AutopilotPhase } from './fsm';
+import type { FlightLogView } from './flightLog';
 import type { ProgressView } from './progress';
 import type { SettingsStore } from './settings';
 
@@ -381,7 +382,7 @@ export interface UiApi {
   setCoachKeys(keys: SteerKeys): void;
   /** What the walker in a room is facing, for the "use" prompt (null hides it). */
   setRoomSpot(s: { id: string; action: string } | null): void;
-  /** Screen area (CSS px) the open briefing or chat covers: docked right, or a bottom sheet. */
+  /** Screen area (CSS px) the open briefing, chat or closing card covers: docked right, or across the bottom. */
   obstruction(): { right: number; bottom: number } | null;
   /** Return keyboard focus to the scene after a dialog closes. */
   focusScene(): void;
@@ -396,6 +397,8 @@ export interface UiApi {
   setClock(text: string | null): void;
   /** Which stops have been seen: ticks on the title and map, and the "next stop" button. */
   setProgress(p: ProgressView): void;
+  /** How far and how long the visitor has flown, for the tour's closing card. */
+  setFlightLog(log: FlightLogView): void;
   /** Cut through black (another stop opened without travelling there: browser Back, reduced motion). */
   flash(): void;
   /** Right edge (CSS px) of the title screen's text block while it is showing, else null. */

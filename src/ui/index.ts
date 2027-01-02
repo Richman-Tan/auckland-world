@@ -5,6 +5,7 @@
  */
 import type { AppState, CreateUi, LoadProgress, ProgressView, PromptInfo, Telemetry, UiApi, UiWorld } from '../app/contracts';
 import { TOUR_ORDER, onward } from '../app/progress';
+import { createFinaleView } from './views/finale';
 import { createScriptedBackend } from '../chat';
 import { createRemoteBackend } from '../chat/remote';
 import type { StopId } from '../content/types';
@@ -40,6 +41,7 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
   const chat = createChatView(content, dispatch, remoteChat ? createRemoteBackend(scripted) : scripted);
   const room = createRoomView(dispatch);
   const arrival = createArrivalView(content, TOUR_ORDER);
+  const finale = createFinaleView(content, TOUR_ORDER, dispatch);
   const pause = createPauseView(dispatch, settings);
   const error = createErrorView();
   const attrib = h('a', { class: 'aw-attrib', href: '/page/#credits', text: '© OpenStreetMap · LINZ', 'aria-label': 'Map credits: OpenStreetMap and LINZ' });
@@ -50,7 +52,7 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
   // stop has its view (app.ts dispatches in this same task), so the title no longer needs hiding.
   root.classList.add('aw-live');
   document.documentElement.classList.remove('aw-deep');
-  root.replaceChildren(boot.el, title.el, loading.el, hud.el, room.el, arrival.el, nav.el, briefing.el, chat.el, pause.el, error.el, attrib, notice, room.fade);
+  root.replaceChildren(boot.el, title.el, loading.el, hud.el, room.el, arrival.el, finale.el, nav.el, briefing.el, chat.el, pause.el, error.el, attrib, notice, room.fade);
 
   const roomOf = (id: StopId) =>
     content.stops.find((s) => s.id === id)?.experiences.find((x) => x.kind === 'room' && x.status === 'live') as
@@ -123,11 +125,13 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     // With a screen's page open, the walking prompts step aside.
     room.el.classList.toggle('is-panel', view.kind === 'room' && view.panel !== null);
     setHidden(chat.el, view.kind !== 'chat');
+    setHidden(finale.el, view.kind !== 'finale');
+    if (view.kind === 'finale' && before.kind !== 'finale') finale.arrive();
     setHidden(pause.el, !menu);
     setHidden(attrib, view.kind === 'title' || view.kind === 'loading' || view.kind === 'error');
     // The pause menu and the destinations map are modal: what stays visible underneath (HUD prompt,
     // an open briefing or chat, the room's Leave button) must not take focus while Tab moves around.
-    for (const under of [hud.el, room.el, briefing.el, chat.el]) under.inert = menu;
+    for (const under of [hud.el, room.el, briefing.el, chat.el, finale.el]) under.inert = menu;
     attrib.inert = menu || view.kind === 'nav';
 
     const hudOn = view.kind === 'flying' || view.kind === 'autopilot' || view.kind === 'portal' || view.kind === 'briefing' || view.kind === 'chat';
@@ -179,6 +183,7 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     else if (view.kind === 'briefing') focusOnce(`briefing:${view.stop}`, briefing.focusTarget);
     else if (view.kind === 'room' && view.panel !== null) focusOnce(`room-panel:${view.stop}`, briefing.focusTarget);
     else if (view.kind === 'chat') focusOnce(`chat:${view.stop}`, chat.focusTarget());
+    else if (view.kind === 'finale') focusOnce('finale', finale.focusTarget);
     else if (view.kind === 'error') focusOnce('error', error.focusTarget);
     else {
       if (focusKey && focusKey !== 'scene') pause.reset();
@@ -230,6 +235,11 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
       room.setSpot(s);
     },
     obstruction() {
+      // The closing card is a band across the foot of the view: the stop is framed above it.
+      if (!finale.el.hidden) {
+        const band = finale.el.getBoundingClientRect();
+        return band.height ? { right: 0, bottom: Math.max(0, innerHeight - band.top) } : null;
+      }
       const el = !briefing.el.hidden ? briefing.el : !chat.el.hidden ? chat.el : null;
       if (!el) return null;
       const r = el.getBoundingClientRect();
@@ -241,6 +251,9 @@ export const createUi: CreateUi = ({ root, content, dispatch, settings }): UiApi
     focusScene() {
       focusKey = 'scene';
       document.getElementById('scene')?.focus({ preventScroll: true });
+    },
+    setFlightLog(log) {
+      finale.setLog(log);
     },
     setProgress(p: ProgressView) {
       progress = p;

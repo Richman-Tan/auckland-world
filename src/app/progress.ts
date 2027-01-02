@@ -46,17 +46,24 @@ export function onward(p: ProgressView, current: StopId, order: readonly StopId[
 export interface Progress extends ProgressView {
   /** Record a stop as seen. Returns true when it was new. */
   visit(id: StopId): boolean;
+  /** True once every stop has been seen and the tour's closing card has not yet been shown. */
+  readonly finaleDue: boolean;
+  /** Record that the closing card has been shown: it is shown once. */
+  end(): void;
 }
 
 export function createProgress(order: readonly StopId[], storage: StorageLike | null): Progress {
   const visited = new Set<StopId>();
+  let ended = false;
   const stored = readJson(storage, PROGRESS_KEY);
   if (stored && typeof stored === 'object' && Array.isArray((stored as { visited?: unknown }).visited)) {
     // Ids from an older build that no longer exist are dropped rather than counted.
     for (const id of (stored as { visited: unknown[] }).visited) {
       if (typeof id === 'string' && (order as readonly string[]).includes(id)) visited.add(id as StopId);
     }
+    ended = (stored as { ended?: unknown }).ended === true;
   }
+  const save = () => writeJson(storage, PROGRESS_KEY, { visited: order.filter((s) => visited.has(s)), ...(ended ? { ended } : {}) });
   return {
     visited,
     total: order.length,
@@ -64,8 +71,16 @@ export function createProgress(order: readonly StopId[], storage: StorageLike | 
     visit(id) {
       if (visited.has(id) || !order.includes(id)) return false;
       visited.add(id);
-      writeJson(storage, PROGRESS_KEY, { visited: order.filter((s) => visited.has(s)) });
+      save();
       return true;
+    },
+    get finaleDue() {
+      return !ended && order.length > 0 && order.every((s) => visited.has(s));
+    },
+    end() {
+      if (ended) return;
+      ended = true;
+      save();
     },
   };
 }
