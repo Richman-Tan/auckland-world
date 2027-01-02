@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppState } from '../src/app/fsm';
-import { NO_ROUTE, liveRoomId, pageHref, pageIndex, parseRoute, routeOf, routeTitle, samePlace, sameRoute, searchFor } from '../src/app/route';
+import { NO_ROUTE, liveRoomId, pageHref, pageIndex, parseRoute, routeOf, routeTitle, samePlace, sameRoute, searchFor, setOut } from '../src/app/route';
 import { content } from '../src/content/index';
 
 const projects = content.stops.find((s) => s.id === 'projects')!;
@@ -43,8 +43,8 @@ describe('route', () => {
     expect(parseRoute('?stop=work&room=office', content)).toEqual({ stop: 'work', page: null, room: null });
   });
 
-  it('flying, the map and autopilot are the bare address; title, loading and errors leave it alone', () => {
-    for (const s of [{ kind: 'flying' }, { kind: 'nav', selected: null }, { kind: 'autopilot', target: 'work', phase: 'climb' }] as AppState[]) {
+  it('flying and the map are the bare address; title, loading and errors leave it alone', () => {
+    for (const s of [{ kind: 'flying' }, { kind: 'nav', selected: null }, { kind: 'finale', stop: 'talk' }] as AppState[]) {
       expect(routeOf(s, content)).toEqual(NO_ROUTE);
     }
     for (const s of [{ kind: 'title' }, { kind: 'loading', intent: { mode: 'fly' } }, { kind: 'error', reason: 'load' }] as AppState[]) {
@@ -52,6 +52,22 @@ describe('route', () => {
     }
     const under: AppState = { kind: 'chat', stop: 'talk' };
     expect(routeOf({ kind: 'paused', reason: 'menu', resumeTo: under }, content)).toEqual(routeOf(under, content));
+  });
+
+  it("a flight or a jump to a stop has that stop's address from the moment it sets out", () => {
+    const flight: AppState = { kind: 'autopilot', target: 'work', phase: 'climb' };
+    const jump: AppState = { kind: 'portal', target: 'talk' };
+    // The same address the stop has once reached, so arriving adds no entry to the history...
+    expect(sameRoute(routeOf(flight, content), routeOf({ kind: 'briefing', stop: 'work', page: 0, pageCount: 2 }, content))).toBe(true);
+    expect(sameRoute(routeOf(jump, content), routeOf({ kind: 'chat', stop: 'talk' }, content))).toBe(true);
+    // ...and a link copied on the way leads to the stop.
+    expect(searchFor(routeOf(jump, content)!, '?debug')).toBe('?debug&stop=talk');
+    expect(parseRoute(searchFor(routeOf(flight, content)!, ''), content)).toEqual({ stop: 'work', page: null, room: null });
+    // The app needs to know it is not there yet, through the pause menu too.
+    expect(setOut(flight)).toBe(true);
+    expect(setOut(jump)).toBe(true);
+    expect(setOut({ kind: 'paused', reason: 'menu', resumeTo: flight })).toBe(true);
+    for (const s of [{ kind: 'flying' }, { kind: 'briefing', stop: 'work', page: 0, pageCount: 2 }, { kind: 'nav', selected: 'work' }] as AppState[]) expect(setOut(s)).toBe(false);
   });
 
   it('unknown stops, pages and rooms are dropped, never guessed', () => {

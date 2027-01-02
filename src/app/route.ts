@@ -7,6 +7,8 @@
  *   /?stop=projects&room=skydeck         inside the Sky Deck (add &page= for a screen's page)
  *   /?stop=talk                          the chat
  *
+ * A flight or a jump to a stop carries that stop's address from the moment it sets out.
+ *
  * Other parameters (map, debug, quality, time) pass through untouched.
  */
 import type { SiteContent, StopId } from '../content/types';
@@ -69,9 +71,22 @@ export function routeOf(state: AppState, content: SiteContent): Route | null {
         page: state.panel === null ? null : pageId(content, state.stop, state.panel),
         room: liveRoomId(content, state.stop) ?? 'room',
       };
+    case 'autopilot':
+    case 'portal':
+      // On the way to a stop, by the flight or the jump. The address names the stop from the
+      // moment of setting out: the way there is not a place of its own. So Back from the stop is
+      // one step to where the visitor set out from, and after a Back in mid flight, Forward is
+      // still the way on to it (it used to lead to a bare address and nowhere).
+      return { stop: state.target, page: null, room: null };
     default:
       return NO_ROUTE;
   }
+}
+
+/** True for a state that is on the way to a stop and not yet there (see routeOf). */
+export function setOut(state: AppState): boolean {
+  const s = state.kind === 'paused' ? state.resumeTo : state;
+  return s.kind === 'autopilot' || s.kind === 'portal';
 }
 
 /** Read a route from a query string. Anything unknown is dropped, never guessed. */

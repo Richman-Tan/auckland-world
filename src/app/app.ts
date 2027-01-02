@@ -40,7 +40,7 @@ import { createPacer } from './pacing';
 import { placeStops, spawnPoint } from './placement';
 import { createFlightLog } from './flightLog';
 import { TOUR_ORDER, createProgress, onward } from './progress';
-import { type Route, pageHref, pageIndex, parseRoute, routeOf, routeTitle, samePlace, sameRoute, searchFor } from './route';
+import { type Route, pageHref, pageIndex, parseRoute, routeOf, routeTitle, samePlace, sameRoute, searchFor, setOut } from './route';
 import { type Settings, createSettings } from './settings';
 import { browserStorage } from './storage';
 
@@ -240,19 +240,26 @@ export function startApp(): void {
   // A link to a stop that cannot be shown in 3D still leads to the same spot on the plain page.
   ui.setPageHref(pageHref(urlRoute));
 
+  /** True while the address names a stop the plane has set out for and not yet reached. */
+  let onTheWay = false;
+
   /** Keep the address in step with the state, so any stop, page or room can be linked to. */
   function syncUrl() {
     const r = routeOf(state, content);
     if (!r) return;
     document.title = routeTitle(r, content, baseTitle);
-    if (sameRoute(r, urlRoute)) return;
-    const url = `${location.pathname}${searchFor(r, location.search)}${location.hash}`;
-    // A page turn rewrites the current entry; moving to another stop, or through the room's door,
-    // adds one, so Back retraces the visit a stop at a time.
-    if (followingHistory || samePlace(r, urlRoute)) history.replaceState(null, '', url);
-    else history.pushState(null, '', url);
-    urlRoute = r;
-    ui.setPageHref(pageHref(r));
+    if (!sameRoute(r, urlRoute)) {
+      const url = `${location.pathname}${searchFor(r, location.search)}${location.hash}`;
+      // A page turn rewrites the current entry; moving to another stop, or through the room's
+      // door, adds one, so Back retraces the visit a stop at a time. A flight given up on the way
+      // (the visitor took the plane back, or picked another stop) rewrites the entry that named
+      // where it was going: nobody was ever there to go back to.
+      if (followingHistory || samePlace(r, urlRoute) || onTheWay) history.replaceState(null, '', url);
+      else history.pushState(null, '', url);
+      urlRoute = r;
+      ui.setPageHref(pageHref(r));
+    }
+    onTheWay = setOut(state);
   }
 
   function openRoute(r: Route, type: 'GO_TO_STOP' | 'JUMP') {
@@ -264,6 +271,8 @@ export function startApp(): void {
   addEventListener('popstate', () => {
     const r = parseRoute(location.search, content);
     urlRoute = r;
+    // Whatever entry this is, it is not one this flight wrote.
+    onTheWay = false;
     followingHistory = true;
     try {
       if (state.kind === 'paused' && state.reason === 'menu') dispatch({ type: 'RESUME' });
@@ -274,6 +283,9 @@ export function startApp(): void {
         if (state.kind === 'room') dispatch({ type: 'LEAVE_ROOM' });
         else if (state.kind === 'briefing') dispatch({ type: 'CLOSE_BRIEFING' });
         else if (state.kind === 'chat') dispatch({ type: 'CLOSE_CHAT' });
+        // Back from a flight that set out from free flight: the plane is the visitor's again.
+        // (A jump cannot be called off: it goes on, and its stop is added when it gets there.)
+        else if (state.kind === 'autopilot') dispatch({ type: 'CANCEL_AUTOPILOT' });
       }
     } finally {
       followingHistory = false;
