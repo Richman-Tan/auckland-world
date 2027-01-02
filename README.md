@@ -333,7 +333,7 @@ The site's address is `SITE_URL` in `src/content/links.ts`; a test checks that t
 The "CV" link serves `public/Richman-Tan-CV.pdf`. It is not the CV sent to employers. `npm run cv:web -- <cv.tex>` rebuilds it from that CV's LaTeX source in a temporary directory, with three things taken out (`scripts/lib/cvWeb.ts`):
 
 - the phone number;
-- the status row under the contact line (citizenship, work rights, relocation, availability);
+- the status (citizenship, work rights, relocation, availability), wherever the CV carries it: as a row under the contact line, or, since December 2026, as parts of the subtitle under the name, where the parts that are status go and the rest (the job title) stays;
 - the Sandfield bullets, which are replaced by the wording on the site's own Sandfield page, because the site names no figures, products, clients or internal projects there (`src/content/rules.ts`). Where the CV lists two roles there, each with its own bullets, the copy keeps both titles and dates under the one heading and puts the site's wording beneath.
 
 The script then reads the finished PDF back and refuses to publish it if any of those is still in it, or if it runs past one page. `tests/cv.test.ts` makes the same checks on the committed file, so a CV copied into `public/` by hand fails the build.

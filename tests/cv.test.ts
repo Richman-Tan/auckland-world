@@ -56,6 +56,25 @@ describe('the public copy of the CV: building it', () => {
     expect(tex).toContain(String.raw`\end{center}`);
   });
 
+  it('takes the status out of the subtitle under the name, and leaves the rest of it', () => {
+    // Where the CV moved it: the role, then work rights, then availability, joined by dots.
+    const moved = SAMPLE.replace('    Software Developer \\\\\n', String.raw`    % a comment that mentions work rights $\cdot$ and is left alone` + '\n' + String.raw`    Software Developer $\cdot$ Citizen of Somewhere, full Elsewhere work rights $\cdot$ Available from February 2027 \\` + '\n');
+    expect(moved).not.toBe(SAMPLE);
+    const out = webCopyTex(moved, ['One line.']);
+    expect(out.tex).toMatch(/\\Huge Ada Example\} \\\\\n[^\n]*\n {4}Software Developer \\\\\n {4}\\small/);
+    expect(out.tex.replace(/^\s*%.*$/gm, '')).not.toMatch(/Citizen|work rights|Available/);
+    expect(out.notes.join(' ')).toMatch(/removed 2 status part\(s\) from the subtitle/);
+    // A subtitle with no status in it is not touched, and neither is a dotted line outside the header.
+    const plain = SAMPLE.replace('    Software Developer \\\\\n', String.raw`    Software Developer $\cdot$ Somewhere University \\` + '\n').replace('{Intern}{Nov 2024', String.raw`{Treasurer $\cdot$ Available from Mondays}{Nov 2024`);
+    const kept = webCopyTex(plain, ['One line.']);
+    expect(kept.tex).toContain(String.raw`    Software Developer $\cdot$ Somewhere University \\`);
+    expect(kept.tex).toContain(String.raw`{Treasurer $\cdot$ Available from Mondays}`);
+    expect(kept.notes.join(' ')).not.toMatch(/subtitle/);
+    // Nothing but status: the line goes.
+    const only = webCopyTex(SAMPLE.replace('    Software Developer \\\\\n', String.raw`    Citizen of Somewhere $\cdot$ Available from February 2027 \\` + '\n'), ['One line.']);
+    expect(only.tex).toMatch(/\\Huge Ada Example\} \\\\\n {4}\\small/);
+  });
+
   it("replaces the Sandfield bullets with the site's wording, and only those", () => {
     expect(tex).not.toContain('200+ engineers');
     expect(tex).not.toContain('1,000+ security alerts');
@@ -138,6 +157,7 @@ describe('the public copy of the CV: the guard', () => {
     expect(publicCvProblems('call 021 555 0199')).toHaveLength(1);
     expect(publicCvProblems('Relocating to Australia')).toHaveLength(2);
     expect(publicCvProblems('NZ Citizen (full work rights)')).toHaveLength(2);
+    expect(publicCvProblems('Software Developer · Available from February 2027')).toHaveLength(1);
     for (const d of SANDFIELD_DENY) expect(publicCvProblems(`we built ${d.toLowerCase()} there`).length, d).toBeGreaterThan(0);
   });
 });

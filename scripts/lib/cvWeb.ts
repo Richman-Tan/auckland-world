@@ -3,7 +3,8 @@
  * not publish, so the copy linked from the site is rebuilt from the LaTeX source with three edits:
  *
  *   1. the phone number comes off the contact line;
- *   2. the status row under it (citizenship, work rights, relocation, availability) is dropped;
+ *   2. the status (citizenship, work rights, relocation, availability) is dropped, wherever the CV
+ *      carries it: as a row under the contact line, or as parts of the subtitle under the name;
  *   3. the Sandfield bullets are replaced with the site's own capability-level wording, because
  *      the site names no metrics, products, clients or internal projects (see src/content/rules.ts).
  *      The CV may list more than one role there, each with its own bullets; the copy keeps every
@@ -46,16 +47,26 @@ export function webCopyTex(source: string, sandfieldItems: readonly string[]): W
     notes.push('no phone number found on the contact line');
   }
 
-  // 2. Status row: any extra row in the header block, i.e. a line there that starts with "\\".
+  // 2. Status. It has sat in two places in the header block. As a row of its own under the contact
+  // line: a line there that starts with "\\". And, since December 2026, in the subtitle under the
+  // name, whose parts are joined by dots: a part that is status goes, and the others stay.
   const header = /\\begin\{center\}[\s\S]*?\\end\{center\}/.exec(tex);
   if (!header) throw new Error('cv: no \\begin{center} header block found');
-  const rows = header[0].match(/^[ \t]*\\\\[ \t]+\S.*\n/gm) ?? [];
-  if (rows.length) {
-    tex = tex.replace(header[0], header[0].replace(/^[ \t]*\\\\[ \t]+\S.*\n/gm, ''));
-    notes.push(`removed ${rows.length} status row(s) under the contact line`);
-  } else {
-    notes.push('no status row found under the contact line');
-  }
+  let top = header[0];
+  const rows = top.match(/^[ \t]*\\\\[ \t]+\S.*\n/gm) ?? [];
+  top = top.replace(/^[ \t]*\\\\[ \t]+\S.*\n/gm, '');
+  notes.push(rows.length ? `removed ${rows.length} status row(s) under the contact line` : 'no status row found under the contact line');
+  let dropped = 0;
+  top = top.replace(/^([ \t]*)((?![ \t%])[^\n]*\$\\cdot\$[^\n]*?)((?:[ \t]*\\\\)?[ \t]*)\n/gm, (line, indent: string, body: string, end: string) => {
+    const parts = body.split(/\s*\$\\cdot\$\s*/);
+    const kept = parts.filter((part) => !isStatus(part));
+    if (kept.length === parts.length) return line;
+    dropped += parts.length - kept.length;
+    // A subtitle that was nothing but status goes with its line.
+    return kept.length ? `${indent}${kept.join(' $\\cdot$ ')}${end}\n` : '';
+  });
+  if (dropped) notes.push(`removed ${dropped} status part(s) from the subtitle under the name`);
+  tex = tex.replace(header[0], () => top);
 
   // 3. Sandfield: swap every bullet under its heading for the site's wording. The entry runs from
   // its heading to the next employer's (or the end of the list of employers).
@@ -97,8 +108,9 @@ export function webCopyTex(source: string, sandfieldItems: readonly string[]): W
   return { tex, notes };
 }
 
-/** Words that only appear in the status row. A guard for this CV, not a general filter. */
-const STATUS_WORDS = ['relocat', 'citizen', 'work rights', 'australia', 'available feb'];
+/** Words that only appear in the status row or subtitle. A guard for this CV, not a general filter. */
+const STATUS_WORDS = ['relocat', 'citizen', 'work rights', 'australia', 'available feb', 'available from'];
+const isStatus = (text: string): boolean => STATUS_WORDS.some((w) => text.toLowerCase().includes(w));
 
 /**
  * Everything in a CV's text that must not be on the public site. Empty means it may be published.
